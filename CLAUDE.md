@@ -38,6 +38,9 @@ trclib, ftclib and frclib are our Robotics Framework Libraries, so reviews and a
     - Null or disconnected hardware
     - Use of deprecated APIs (TrcCommonLib)
 6. Unless explicitly platform-specific, check that the code would work on both FTC and FRC.
+7. Check for bloat: functions, or parts of functions, that aren't useful; duplicate methods; commented-out code;
+   overloads that don't earn their place. Judge usefulness, not whether anything calls it today: an unused API can
+   still be valuable. Prefer what WPILib also provides.
 
 ## Algorithms
 
