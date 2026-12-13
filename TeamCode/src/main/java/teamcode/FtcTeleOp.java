@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -24,17 +24,14 @@ package teamcode;
 
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import java.util.Locale;
-
-import ftclib.drivebase.FtcSwerveBase;
 import ftclib.driverio.FtcGamepad;
 import ftclib.robotcore.FtcOpMode;
 import teamcode.indicators.RumbleIndicator;
 import teamcode.subsystems.DriveBase;
-import teamcode.vision.Vision;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcRobot;
 import trclib.timer.TrcTimer;
+import trclib.vision.TrcVisionLocalizer;
 
 /**
  * This class contains the TeleOp Mode program.
@@ -44,17 +41,17 @@ public class FtcTeleOp extends FtcOpMode
 {
     private final String moduleName = getClass().getSimpleName();
     protected static final boolean traceButtonEvents = true;
+    private static final double TRIGGER_THRESHOLD = 0.5;
 
     protected Robot robot;
     protected FtcGamepad driverGamepad;
     protected FtcGamepad operatorGamepad;
     protected RumbleIndicator driverRumble;
     protected RumbleIndicator operatorRumble;
-    private double drivePowerScale;
-    private double turnPowerScale;
     protected boolean driverAltFunc = false;
     protected boolean operatorAltFunc = false;
     protected boolean controlsEnabled = false;
+    private boolean endGameRumbleOn = false;
 
     //
     // Implements FtcOpMode abstract method.
@@ -67,20 +64,21 @@ public class FtcTeleOp extends FtcOpMode
     @Override
     public void robotInit()
     {
-        // Create and initialize robot object.
-        robot = new Robot(TrcRobot.getRunMode());
-        // Open trace log.
+        // Open trace log first so Init is logged too. The match info comes from the preceding Auto, so the final name
+        // is already known here.
         if (RobotParams.Preferences.useTraceLog)
         {
-            String filePrefix = Robot.matchInfo != null?
-                String.format(Locale.US, "%s%02d_TeleOp", Robot.matchInfo.matchType, Robot.matchInfo.matchNumber):
-                "Standalone_TeleOp";
+            String filePrefix = Robot.matchInfo != null? Robot.matchInfo.getLogName("TeleOp"): "Standalone_TeleOp";
             TrcDbgTrace.openTraceLog(RobotParams.Robot.logFolderPath, filePrefix);
+            TrcDbgTrace.setTraceLogEnabled(true);
         }
+        // Create and initialize robot object.
+        robot = new Robot(TrcRobot.getRunMode());
         // Create and initialize Gamepads.
         driverGamepad = new FtcGamepad("DriverGamepad", gamepad1);
         driverGamepad.setLeftStickInverted(false, true);
         driverGamepad.setRightStickInverted(false, true);
+        driverGamepad.setTriggerThresholds(TRIGGER_THRESHOLD, TRIGGER_THRESHOLD);
 
         operatorGamepad = new FtcGamepad("OperatorGamepad", gamepad2);
         operatorGamepad.setLeftStickInverted(false, true);
@@ -92,12 +90,7 @@ public class FtcTeleOp extends FtcOpMode
             operatorRumble = new RumbleIndicator("OperatorRumble", operatorGamepad);
         }
 
-        drivePowerScale = Dashboard.SubsystemDrivebase.driveNormalScale;
-        turnPowerScale = Dashboard.SubsystemDrivebase.turnNormalScale;
-        if (robot.robotDriveBase != null)
-        {
-            robot.robotDriveBase.setDriveOrientation(Dashboard.SubsystemDrivebase.driveOrientation);
-        }
+        robot.robotDriveBase.setDriveOrientation(Dashboard.SubsystemDrivebase.driveOrientation);
     }   //robotInit
 
     //
@@ -115,10 +108,6 @@ public class FtcTeleOp extends FtcOpMode
     @Override
     public void startMode(TrcRobot.RunMode prevMode, TrcRobot.RunMode nextMode)
     {
-        if (TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.setTraceLogEnabled(true);
-        }
         robot.globalTracer.traceInfo(
             moduleName, "***** Starting TeleOp: " + TrcTimer.getCurrentTimeString() + " *****");
         robot.dashboard.clearDisplay();
@@ -126,22 +115,6 @@ public class FtcTeleOp extends FtcOpMode
         // Tell robot object opmode is about to start so it can do the necessary start initialization for the mode.
         //
         robot.startMode(nextMode);
-        //
-        // Enable AprilTag vision for re-localization.
-        //
-        if (robot.vision != null)
-        {
-            if (robot.vision.aprilTagWebcamVision != null)
-            {
-                robot.globalTracer.traceInfo(moduleName, "Enabling WebCam AprilTagVision.");
-                robot.vision.setAprilTagWebcamVisionEnabled(true);
-            }
-            else if (robot.vision.limelightVision != null)
-            {
-                robot.globalTracer.traceInfo(moduleName, "Enabling Limelight AprilTagVision.");
-                robot.vision.setLimelightVisionEnabled(Vision.LimelightPipelineType.AprilTag, true);
-            }
-        }
         //
         // Enabling gamepads.
         //
@@ -170,10 +143,9 @@ public class FtcTeleOp extends FtcOpMode
             moduleName, "***** Stopping TeleOp: " + TrcTimer.getCurrentTimeString() + " *****");
         printPerformanceMetrics();
 
-        if (TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.closeTraceLog(null);
-        }
+        // Doesn't need renaming because the TeleOp log is already named with MatchInfo.
+        // Does nothing if the trace log isn't open (e.g. useTraceLog is off).
+        TrcDbgTrace.closeTraceLog(null);
     }   //stopMode
 
     /**
@@ -199,22 +171,25 @@ public class FtcTeleOp extends FtcOpMode
                 //
                 if (robot.robotBase != null)
                 {
-                    double[] inputs = driverGamepad.getDriveInputs(
-                        Dashboard.SubsystemDrivebase.driveMode, true, drivePowerScale, turnPowerScale);
+                    // DriveBase scales the inputs for slow drive.
+                    double[] inputs = driverGamepad.getDriveInputs(Dashboard.SubsystemDrivebase.driveMode, true);
 
                     robot.robotDriveBase.subsystemControl(driverAltFunc, inputs);
-                    // Check for EndGame warning.
-                    if (elapsedTime > RobotParams.Game.ENDGAME_THRESHOLD)
+                }
+                //
+                // EndGame warning (once).
+                //
+                if (!endGameRumbleOn && elapsedTime > RobotParams.Game.ENDGAME_THRESHOLD)
+                {
+                    endGameRumbleOn = true;
+                    if (driverRumble != null)
                     {
-                        if (driverRumble != null)
-                        {
-                            driverRumble.setRumblePattern(RumbleIndicator.ENDGAME_DEADLINE);
-                        }
+                        driverRumble.setRumblePattern(RumbleIndicator.ENDGAME_THRESHOLD);
+                    }
 
-                        if (operatorRumble != null)
-                        {
-                            operatorRumble.setRumblePattern(RumbleIndicator.ENDGAME_DEADLINE);
-                        }
+                    if (operatorRumble != null)
+                    {
+                        operatorRumble.setRumblePattern(RumbleIndicator.ENDGAME_THRESHOLD);
                     }
                 }
                 //
@@ -271,23 +246,27 @@ public class FtcTeleOp extends FtcOpMode
                 break;
 
             case B:
-                if (robot.robotDriveBase != null)
+                // Toggle Field/Robot drive modes.
+                if (pressed)
                 {
-                    if (pressed)
+                    if (driverAltFunc)
                     {
-                        if (driverAltFunc)
-                        {
-                            robot.robotDriveBase.subsystemAction(DriveBase.Action.ToggleGyroAssist, null);
-                        }
-                        else
-                        {
-                            robot.robotDriveBase.subsystemAction(DriveBase.Action.ToggleDriveMode, null);
-                        }
+                        robot.robotDriveBase.subsystemAction(DriveBase.Action.ToggleGyroAssist, null);
+                    }
+                    else
+                    {
+                        robot.robotDriveBase.subsystemAction(DriveBase.Action.ToggleDriveMode, null);
                     }
                 }
                 break;
 
             case X:
+                if (pressed)
+                {
+                    robot.robotDriveBase.subsystemAction(DriveBase.Action.ResetSwerveSteering, null);
+                }
+                break;
+
             case Y:
                 break;
 
@@ -297,13 +276,37 @@ public class FtcTeleOp extends FtcOpMode
                 break;
 
             case RightBumper:
-                setDriveSpeedMode(pressed, driverAltFunc);
+                if (pressed && driverAltFunc)
+                {
+                    toggleDashboardUpdateMode();
+                }
+                else
+                {
+                    // Press and hold for slow drive. Any release turns it off, even if AltFunc was pressed meanwhile.
+                    robot.robotDriveBase.subsystemAction(DriveBase.Action.SetSlowDrive, pressed);
+                }
                 break;
 
+            case LeftTriggerButton:
+            case RightTriggerButton:
             case DpadUp:
             case DpadDown:
+                break;
+
             case DpadLeft:
+                if (pressed)
+                {
+                    // Robot pushed square into the alliance-wall corner: reset its pose.
+                    robot.relocalizeToPose(RobotParams.Game.CORNER_POSE_BLUE_LEFT);
+                }
+                break;
+
             case DpadRight:
+                if (pressed)
+                {
+                    // Robot pushed square into the alliance-wall corner: reset its pose.
+                    robot.relocalizeToPose(RobotParams.Game.CORNER_POSE_BLUE_RIGHT);
+                }
                 break;
 
             case Back:
@@ -311,11 +314,15 @@ public class FtcTeleOp extends FtcOpMode
                 {
                     if (!driverAltFunc)
                     {
-                        zeroCalibrate();
+                        if (robot.visionLocalizer != null)
+                        {
+                            robot.visionLocalizer.setLocalizationMode(
+                                TrcVisionLocalizer.LocalizationMode.OneShot, false);
+                        }
                     }
                     else
                     {
-                        resetSwerveSteering();
+                        zeroCalibrate();
                     }
                 }
                 break;
@@ -323,8 +330,18 @@ public class FtcTeleOp extends FtcOpMode
             case Start:
                 if (pressed)
                 {
-                    robot.setRelocalizationMode(
-                        driverAltFunc? Robot.RelocalizationMode.Continuous: Robot.RelocalizationMode.OneShot);
+                    if (!driverAltFunc)
+                    {
+                        robot.cancelAll();
+                        robot.globalTracer.traceInfo(moduleName, ">>>>> Cancel All");
+                    }
+                    else
+                    {
+                        Dashboard.DashboardParams.alliance = Dashboard.DashboardParams.alliance == Robot.Alliance.Blue?
+                            Robot.Alliance.Red: Robot.Alliance.Blue;
+                        robot.globalTracer.traceInfo(
+                            moduleName, ">>>>> Toggle alliance: alliance=" + Dashboard.DashboardParams.alliance);
+                    }
                 }
                 break;
 
@@ -360,12 +377,6 @@ public class FtcTeleOp extends FtcOpMode
                 break;
 
             case RightBumper:
-                if (pressed && operatorAltFunc)
-                {
-                    toggleDashboardUpdateMode();
-                }
-                break;
-
             case DpadUp:
             case DpadDown:
             case DpadLeft:
@@ -382,19 +393,8 @@ public class FtcTeleOp extends FtcOpMode
             case Start:
                 if (pressed)
                 {
-                    if (operatorAltFunc)
-                    {
-                        Dashboard.DashboardParams.alliance =
-                            Dashboard.DashboardParams.alliance == FtcAuto.Alliance.Blue?
-                                FtcAuto.Alliance.Red: FtcAuto.Alliance.Blue;
-                        robot.globalTracer.traceInfo(
-                            moduleName, ">>>>> Toggle alliance: alliance=" + Dashboard.DashboardParams.alliance);
-                    }
-                    else
-                    {
-                        robot.cancelAll();
-                        robot.globalTracer.traceInfo(moduleName, ">>>>> Cancel All");
-                    }
+                    robot.cancelAll();
+                    robot.globalTracer.traceInfo(moduleName, ">>>>> Cancel All");
                 }
                 break;
 
@@ -402,39 +402,6 @@ public class FtcTeleOp extends FtcOpMode
                 break;
         }
     }   //operatorButtonEvent
-
-    /**
-     * This method is called to set drive speed modes.
-     *
-     * @param pressed specifies true if the button is pressed, false if released.
-     * @param altFunc specifies true if AltFunc is pressed, false otherwise.
-     */
-    private void setDriveSpeedMode(boolean pressed, boolean altFunc)
-    {
-        if (!altFunc)
-        {
-            // Press and hold for slow drive.
-            if (pressed)
-            {
-                drivePowerScale = Dashboard.SubsystemDrivebase.driveSlowScale;
-                turnPowerScale = Dashboard.SubsystemDrivebase.turnSlowScale;
-                robot.globalTracer.traceInfo(moduleName, ">>>>> DrivePower slow.");
-            }
-            else
-            {
-                drivePowerScale = Dashboard.SubsystemDrivebase.driveNormalScale;
-                turnPowerScale = Dashboard.SubsystemDrivebase.turnNormalScale;
-                robot.globalTracer.traceInfo(moduleName, ">>>>> DrivePower normal.");
-            }
-        }
-        else
-        {
-            if (pressed)
-            {
-                toggleDashboardUpdateMode();
-            }
-        }
-    }   //setDriveSpeedMode
 
     /**
      * This method is called to zero calibrate all subsystems.
@@ -446,20 +413,6 @@ public class FtcTeleOp extends FtcOpMode
         robot.zeroCalibrate(null, null);
         robot.globalTracer.traceInfo(moduleName, ">>>>> ZeroCalibrating.");
     }   //zeroCalibrate
-
-    /**
-     * This method is called to set all swerve steering to zero angle.
-     */
-    private void resetSwerveSteering()
-    {
-        // If drive base is SwerveDrive, set all wheels pointing forward.
-        if (robot.robotBase != null && robot.robotBase instanceof FtcSwerveBase)
-        {
-            // Drive base is a Swerve Drive, align all steering wheels forward.
-            robot.globalTracer.traceInfo(moduleName, ">>>>> Set SteerAngle to zero.");
-            ((FtcSwerveBase) robot.robotBase).setSteerAngle(0.0, false, false);
-        }
-    }   //resetSwerveSteering
 
     /**
      * This method is called to toggle DashboardUpdate mode.

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -121,8 +121,8 @@ public class CmdAuto implements TrcRobot.RobotCommand
             switch (state)
             {
                 case START:
-                    // Set robot location according to auto choices.
-                    robot.setRobotStartPosition(autoChoices);
+                    // The robot start position is set before the match (FtcAuto.autoInit) and refined by vision
+                    // localization until Start. Don't set it again here, it would undo the localization.
                     // Do delay if necessary.
                     if (autoChoices.startDelay > 0.0)
                     {

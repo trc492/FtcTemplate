@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -36,11 +36,16 @@ import trclib.vision.TrcOpenCvColorBlobPipeline;
  */
 public class Dashboard
 {
+    // Dashboard graph keys for tuning (see TrcSubsystem tuning).
+    public static final String TUNE_TARGET = "TuneTarget";
+    public static final String TUNE_INPUT = "TuneInput";
+    public static final String INPUT_RANGE_LOW = "InputRangeLow";
+
     @Config
     public static class DashboardParams
     {
         public static boolean updateDashboardEnabled = RobotParams.Preferences.updateDashboard;
-        public static FtcAuto.Alliance alliance = FtcAuto.Alliance.Blue;
+        public static Robot.Alliance alliance = Robot.Alliance.Blue;
         public static FtcAuto.AutoChoices autoChoices = FtcAuto.autoChoices;
     }   //class DashboardParams
 
@@ -66,20 +71,11 @@ public class Dashboard
     public static class TuneSubsystem
     {
         public static String subsystemName = "";
-        public static TrcPidController.PidCoefficients pidCoeffs = null;
+        public static TrcPidController.PidCoefficients pidCoeffs =
+            new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0, 0.0);
         public static double pidTolerance = 0.0;
         public static boolean useSoftwarePid = false;
         public static double gravityPower = 0.0;
-        public static double input = 0.0;
         public static double target = 0.0;
     }   //class TuneSubsystem
-
-    @Config
-    public static class TuneShootTable
-    {
-        public static double targetDistance = 0.0;
-        public static double shootMotor1Velocity = 2000.0;  // in RPM
-        public static double panAngle = 0.0;                // in degrees
-        public static double tiltAngle = 26.0;              // in degrees
-    }   //class TuneShootTable
 }   //class Dashboard

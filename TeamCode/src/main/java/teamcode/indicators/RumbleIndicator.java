@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,13 +31,13 @@ import trclib.driverio.TrcPriorityIndicator;
  */
 public class RumbleIndicator
 {
-    public static final String ENDGAME_DEADLINE = "EndGameDeadline";
+    public static final String ENDGAME_THRESHOLD = "EndGameThreshold";
     public static final FtcGamepadRumble.RumblePattern endGameRumble =
         new FtcGamepadRumble.RumblePattern("EndGameRumble", 1.0, 1.0, 0.5);
     public static final TrcPriorityIndicator.Pattern[] rumblePatternPriorities =
     {
         // Highest priority.
-        new TrcPriorityIndicator.Pattern(ENDGAME_DEADLINE, endGameRumble)
+        new TrcPriorityIndicator.Pattern(ENDGAME_THRESHOLD, endGameRumble)
         // Lowest priority.
     };
 

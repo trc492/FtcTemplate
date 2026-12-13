@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,12 +27,14 @@ import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import ftclib.drivebase.FtcDifferentialBase;
 import ftclib.drivebase.FtcMecanumBase;
 import ftclib.drivebase.FtcRobotBase;
+import ftclib.drivebase.FtcRobotBase.IndicatorInfo;
+import ftclib.drivebase.FtcRobotBase.IndicatorType;
 import ftclib.drivebase.FtcSwerveBase;
 import ftclib.driverio.FtcDashboard;
 import ftclib.motor.FtcMotorActuator;
+import ftclib.sensor.FtcPinpointOdometry;
 import ftclib.sensor.GoBildaPinpointDriver;
 import teamcode.Dashboard;
-import teamcode.FtcAuto;
 import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.indicators.LEDIndicator;
@@ -43,6 +45,7 @@ import trclib.drivebase.TrcDriveBase;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.drivebase.TrcSwerveDrive;
 import trclib.motor.TrcMotor;
+import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcEvent;
 import trclib.subsystem.TrcSubsystem;
 
@@ -54,11 +57,22 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     public enum Action
     {
         ToggleDriveMode,
-        ToggleGyroAssist
+        ToggleGyroAssist,
+        SetSlowDrive,
+        ResetSwerveSteering
     }   //enum Action
 
     public static final String SUBSYSTEM_NAME = "DriveBase";
     private static final boolean NEED_ZERO_CAL = false;
+    // Tune items (Dashboard TuneSubsystem.subsystemName): the X, Y and Turn PID controllers of PurePursuit drive
+    // (GyroAssist uses the same turn controller). The tune target is a position from the tune origin (the robot pose
+    // when the tune params are loaded): inches for X and Y, degrees for Turn.
+    public static final String TUNE_X_NAME = SUBSYSTEM_NAME + ".X";
+    public static final String TUNE_Y_NAME = SUBSYSTEM_NAME + ".Y";
+    public static final String TUNE_TURN_NAME = SUBSYSTEM_NAME + ".Turn";
+    // Default tune targets when loading the tune params.
+    private static final double DEF_TUNE_DRIVE_TARGET = 24.0;
+    private static final double DEF_TUNE_TURN_TARGET = 90.0;
 
     /**
      * When the season starts, the competition robot may not be ready for programmers. It's crucial to save time by
@@ -82,6 +96,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public static class SwerveRobotInfo extends FtcSwerveBase.SwerveInfo
     {
+        public static final double ROBOT_LENGTH = 18.0;    // in inches
+        public static final double ROBOT_WIDTH = 18.0;     // in inches
+
         private static final TrcPidController.PidCoefficients drivePidCoeffs =
             new TrcPidController.PidCoefficients(0.035, 0.0, 0.0, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients turnPidCoeffs =
@@ -107,21 +124,28 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public SwerveRobotInfo()
         {
             this.setBaseParams(baseParams)
-                .setRobotInfo(
-                    RobotType.SwerveRobot.toString(), RobotParams.Robot.ROBOT_WIDTH, RobotParams.Robot.ROBOT_LENGTH,
-                    336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
+                .setRobotInfo(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
+                // The drive base uses the Pinpoint heading: the hub IMU is not created for it, its info is for the
+                // Pinpoint heading check (RobotParams.Preferences.usePinpointHeadingCheck).
+                .setIMUInfo(
+                    "imu",
+                    RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                    RevHubOrientationOnRobot.UsbFacingDirection.FORWARD,
+                    false)
                 .setDriveMotorInfo(
                     FtcMotorActuator.MotorType.DcMotor,
                     new String[] {"flDriveMotor", "frDriveMotor", "blDriveMotor", "brDriveMotor"},
                     new boolean[] {true, false, true, false})
-                    .setPinpointOdometry(
-                        "pinpointOdo", 0.0, -24.0 * 8, GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD,
-                        true, false, -180.0, 180.0)
-                    .setPidStallDetectionEnabled(true)
-                    .setPidDriveParams(false)
-                    .setPurePursuitDriveParams(6.0, true, false)
-                    .setVisionInfo(Vision.aprilTagWebcamInfo, null, Vision.limelightInfo)
-                    .setIndicators(LEDIndicator.STATUS_LED_NAME, LEDIndicator.COLOR_BLOB_LED_NAME);
+                .setPinpointOdometry(
+                    "pinpointOdo", 0.0, -24.0 * 8, GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD,
+                    true, false, -180.0, 180.0)
+                .setPidStallDetectionEnabled(true)
+                .setPidDriveParams(false)
+                .setPurePursuitDriveParams(6.0, true, false)
+                .setVisionInfo(Vision.webcam1Info, null, Vision.limelightInfo)
+                .setIndicators(
+                    new IndicatorInfo(IndicatorType.RevBlinkin, LEDIndicator.STATUS_LED_NAME),
+                    new IndicatorInfo(IndicatorType.GoBildaIndicatorLight, LEDIndicator.COLOR_BLOB_LED_NAME));
             this.setSwerveParams(swerveParams)
                 .setSteerEncoderInfo(
                     new String[] {"flSteerEncoder", "frSteerEncoder", "blSteerEncoder", "brSteerEncoder"},
@@ -141,6 +165,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public static class MecanumRobotInfo extends FtcRobotBase.RobotInfo
     {
+        public static final double ROBOT_LENGTH = 18.0;    // in inches
+        public static final double ROBOT_WIDTH = 18.0;     // in inches
+
         private static final TrcPidController.PidCoefficients xDrivePidCoeffs =
             new TrcPidController.PidCoefficients(0.06, 0.0, 0.0001, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients yDrivePidCoeffs =
@@ -161,9 +188,14 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public MecanumRobotInfo()
         {
             this.setBaseParams(baseParams)
-                .setRobotInfo(
-                    RobotType.MecanumRobot.toString(), RobotParams.Robot.ROBOT_WIDTH, RobotParams.Robot.ROBOT_LENGTH,
-                    336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
+                .setRobotInfo(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
+                // The drive base uses the Pinpoint heading: the hub IMU is not created for it, its info is for the
+                // Pinpoint heading check (RobotParams.Preferences.usePinpointHeadingCheck).
+                .setIMUInfo(
+                    "imu",
+                    RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                    RevHubOrientationOnRobot.UsbFacingDirection.FORWARD,
+                    false)
                 .setDriveMotorInfo(
                     FtcMotorActuator.MotorType.DcMotor,
                     new String[] {"flDriveMotor", "frDriveMotor", "blDriveMotor", "brDriveMotor"},
@@ -174,9 +206,10 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 .setPidStallDetectionEnabled(true)
                 .setPidDriveParams(false)
                 .setPurePursuitDriveParams(6.0, true, false)
-                .setVisionInfo(Vision.aprilTagWebcamInfo, null, Vision.limelightInfo)
+                .setVisionInfo(Vision.webcam1Info, null, Vision.limelightInfo)
                 .setIndicators(
-                    LEDIndicator.STATUS_LED_NAME, LEDIndicator.COLOR_BLOB_LED_NAME);
+                    new IndicatorInfo(IndicatorType.RevBlinkin, LEDIndicator.STATUS_LED_NAME),
+                    new IndicatorInfo(IndicatorType.GoBildaIndicatorLight, LEDIndicator.COLOR_BLOB_LED_NAME));
         }   //MecanumRobotInfo
     }   //class MecanumRobotInfo
 
@@ -185,6 +218,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public static class DifferentialRobotInfo extends FtcRobotBase.RobotInfo
     {
+        public static final double ROBOT_LENGTH = 18.0;    // in inches
+        public static final double ROBOT_WIDTH = 18.0;     // in inches
+
         private static final TrcPidController.PidCoefficients drivePidCoeffs =
             new TrcPidController.PidCoefficients(0.035, 0.0, 0.0, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients turnPidCoeffs =
@@ -202,13 +238,13 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public DifferentialRobotInfo()
         {
             this.setBaseParams(baseParams)
-                .setRobotInfo(
-                    RobotType.DifferentialRobot.toString(), RobotParams.Robot.ROBOT_WIDTH, RobotParams.Robot.ROBOT_LENGTH,
-                    336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
+                .setRobotInfo(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
+                // Motor odometry: the drive base uses the hub IMU for heading.
                 .setIMUInfo(
                     "imu",
                     RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                    RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)
+                    RevHubOrientationOnRobot.UsbFacingDirection.FORWARD,
+                    true)
                 .setDriveMotorInfo(
                     FtcMotorActuator.MotorType.DcMotor,
                     new String[] {"flDriveMotor", "frDriveMotor"},
@@ -228,8 +264,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     {
         public VisionOnlyInfo()
         {
-            this.setRobotInfo(RobotType.VisionOnly.toString())
-                .setVisionInfo(Vision.aprilTagWebcamInfo, Vision.colorBlobWebcamInfo, Vision.limelightInfo);
+            this.setVisionInfo(Vision.webcam1Info, Vision.webcam2Info, Vision.limelightInfo);
         }   //VisionOnlyInfo
     }   //class VisionOnlyInfo
 
@@ -237,6 +272,11 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     private final FtcDashboard dashboard;
     private final FtcRobotBase.RobotInfo robotInfo;
     private final FtcRobotBase robotBase;
+    private boolean slowDrive = false;
+    private TrcPose2D tuneOrigin = null;
+    // Position from the tune origin the robot is driving to: the Dashboard target or 0 (back to the origin).
+    private double tuneGoal = 0.0;
+    private TrcEvent tuneDriveEvent = null;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -276,6 +316,15 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 robotBase = null;
                 break;
         }
+
+        if (robotBase != null && RobotParams.Preferences.usePinpointHeadingCheck && robotInfo.imuName != null &&
+            robotInfo.absoluteOdometry instanceof FtcPinpointOdometry)
+        {
+            // Check the Pinpoint heading against the Control Hub IMU (see FtcPinpointOdometry.enableHeadingCheck).
+            ((FtcPinpointOdometry) robotInfo.absoluteOdometry).enableHeadingCheck(
+                robotInfo.imuName, robotInfo.hubLogoDirection, robotInfo.hubUsbDirection,
+                RobotParams.Preferences.correctPinpointHeading);
+        }
     }   //DriveBase
 
     /**
@@ -305,18 +354,21 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public void setDriveOrientation(TrcDriveBase.DriveOrientation orientation)
     {
-        robot.globalTracer.traceInfo(instanceName, "driveOrientation=" + orientation);
-        robotBase.driveBase.setDriveOrientation(orientation, false);
-
-        if (orientation == TrcDriveBase.DriveOrientation.Field)
+        if (robotBase != null)
         {
-            robot.robotBase.driveBase.setFieldForwardHeading(
-                Dashboard.DashboardParams.alliance == FtcAuto.Alliance.Red? 0.0: 180.0);
-        }
+            robot.globalTracer.traceInfo(instanceName, "driveOrientation=" + orientation);
+            robotBase.driveBase.setDriveOrientation(orientation, false);
 
-        if (robot.ledIndicator != null)
-        {
-            robot.ledIndicator.setDriveOrientation(orientation);
+            if (orientation == TrcDriveBase.DriveOrientation.Field)
+            {
+                robot.robotBase.driveBase.setFieldForwardHeading(
+                    Dashboard.DashboardParams.alliance == Robot.Alliance.Red? 0.0: 180.0);
+            }
+
+            if (robot.ledIndicator != null)
+            {
+                robot.ledIndicator.setDriveOrientation(orientation);
+            }
         }
     }   //setDriveOrientation
 
@@ -362,26 +414,43 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      * This method is called when gamepad analog control is operated on the subsystem.
      *
      * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
-     * @param inputs specifies an array of analog values.
+     * @param inputs specifies the unscaled x, y and rotation powers (e.g. from FtcGamepad.getDriveInputs). They are
+     *        scaled by the Dashboard normal or slow scales according to the slow drive mode (see SetSlowDrive).
      */
     @Override
     public void subsystemControl(boolean altFunc, double... inputs)
     {
-        if (robotBase.driveBase.supportsHolonomicDrive())
+        double driveScale, turnScale;
+
+        if (slowDrive)
         {
-            robotBase.driveBase.holonomicDrive(
-                null, inputs[0], inputs[1], inputs[2], robotBase.driveBase.getDriveGyroAngle());
+            driveScale = Dashboard.SubsystemDrivebase.driveSlowScale;
+            turnScale = Dashboard.SubsystemDrivebase.turnSlowScale;
         }
         else
         {
-            robotBase.driveBase.arcadeDrive(inputs[1], inputs[2]);
+            driveScale = Dashboard.SubsystemDrivebase.driveNormalScale;
+            turnScale = Dashboard.SubsystemDrivebase.turnNormalScale;
+        }
+        double xPower = inputs[0]*driveScale;
+        double yPower = inputs[1]*driveScale;
+        double turnPower = inputs[2]*turnScale;
+
+        if (robotBase.driveBase.supportsHolonomicDrive())
+        {
+            robotBase.driveBase.holonomicDrive(
+                null, xPower, yPower, turnPower, robotBase.driveBase.getDriveGyroAngle());
+        }
+        else
+        {
+            robotBase.driveBase.arcadeDrive(yPower, turnPower);
         }
 
         if (dashboard.isDashboardUpdateEnabled() && RobotParams.Preferences.showDriveBaseStatus)
         {
             dashboard.displayPrintf(
                 14, "RobotDrive: Power=(x=%.2f,y=%.2f,rot=%.2f),Mode:%s",
-                inputs[0], inputs[1], inputs[2], robotBase.driveBase.getDriveOrientation());
+                xPower, yPower, turnPower, robotBase.driveBase.getDriveOrientation());
         }
     }   //subsystemControl
 
@@ -389,7 +458,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      * This method is called to perform the subsystem action.
      *
      * @param action specifies the subsystem action to perform.
-     * @param context specifies the context object for the action (not used).
+     * @param context specifies the context object for the action: Boolean true/false to turn slow drive on/off for
+     *        SetSlowDrive, not used by the other actions.
      */
     @Override
     public void subsystemAction(Action action, Object context)
@@ -425,21 +495,131 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 }
                 break;
 
+            case SetSlowDrive:
+                slowDrive = (Boolean) context;
+                robot.globalTracer.traceInfo(instanceName, ">>>>> DrivePower " + (slowDrive? "slow.": "normal."));
+                break;
+
+            case ResetSwerveSteering:
+                // Point all swerve wheels forward. Does nothing if the drive base is not a Swerve Drive.
+                if (robotBase instanceof FtcSwerveBase)
+                {
+                    robot.globalTracer.traceInfo(instanceName, ">>>>> Set SteerAngle to zero.");
+                    ((FtcSwerveBase) robotBase).setSteerAngle(0.0, false, false);
+                }
+                break;
+
             default:
                 break;
         }
     }   //subsystemAction
 
     /**
-     * This method is called to perform the subsystem tune action.
+     * This method is called to move the tune item after its tune parameters were applied from the Dashboard (except
+     * for Stop). The robot drives with PurePursuit along the tuned axis only: GoToTarget and NextTargetUp drive to the
+     * Dashboard target position from the tune origin, NextTargetDown drives back to the tune origin. The drive base is
+     * owned by the tune move, so gamepad drive is ignored until the move ends or stops.
      *
-     * @param action specifies the subsystem tune action to perform.
-     * @param tuneSubsystemName specifies the subsystem object to tune.
+     * @param action specifies the tune action to perform.
+     * @param tuneItemName specifies the name of the tune item.
      */
-    public void tuneSubsystem(TuneAction action, String tuneSubsystemName)
+    @Override
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        // DriveBase doesn't support tuning.
+        if (getTunePidCtrl(tuneItemName) != null)
+        {
+            if (action == TuneAction.Stop)
+            {
+                // The move's event callback releases the drive base.
+                robotBase.purePursuitDrive.cancel(instanceName);
+                robot.globalTracer.traceInfo(instanceName, "Tune %s: Stop.", tuneItemName);
+            }
+            else
+            {
+                // Two positions, like a two-position servo: GoToTarget (Start) and NextTargetUp (DpadUp) both drive to
+                // the Dashboard target, NextTargetDown (DpadDown) drives back to the tune origin.
+                tuneGoal = action == TuneAction.NextTargetDown? 0.0: Dashboard.TuneSubsystem.target;
+                if (tuneOrigin == null)
+                {
+                    tuneOrigin = robotBase.driveBase.getFieldPosition();
+                }
+                TrcPose2D targetPose = tuneOrigin.addRelativePose(
+                    new TrcPose2D(
+                        tuneItemName.equalsIgnoreCase(TUNE_X_NAME)? tuneGoal: 0.0,
+                        tuneItemName.equalsIgnoreCase(TUNE_Y_NAME)? tuneGoal: 0.0,
+                        tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME)? tuneGoal: 0.0));
+
+                if (robotBase.driveBase.acquireExclusiveAccess(instanceName))
+                {
+                    // Replace a move in progress (its callback is ignored, see tuneDriveDone).
+                    TrcEvent event = new TrcEvent(instanceName + ".tuneDrive");
+                    tuneDriveEvent = event;
+                    event.setCallback(this::tuneDriveDone, event);
+                    robotBase.purePursuitDrive.start(
+                        instanceName, event, 0.0, false, robotInfo.baseParams.profiledMaxDriveVelocity,
+                        robotInfo.baseParams.profiledMaxDriveAcceleration,
+                        robotInfo.baseParams.profiledMaxDriveDeceleration, null, targetPose);
+                    robot.globalTracer.traceInfo(
+                        instanceName, "Tune %s: action=%s, goal=%.1f, targetPose=%s",
+                        tuneItemName, action, tuneGoal, targetPose);
+                }
+                else
+                {
+                    robot.globalTracer.traceWarn(
+                        instanceName, "Tune %s: drive base is owned by someone else, not moving.", tuneItemName);
+                }
+            }
+        }
     }   //tuneSubsystem
+
+    /**
+     * This method returns the PurePursuit PID controller of the tune item.
+     *
+     * @param tuneItemName specifies the name of the tune item.
+     * @return PID controller of the tune item, null if the tune item is not a DriveBase item or the drive base doesn't
+     *         have it (e.g. no X on a differential drive).
+     */
+    private TrcPidController getTunePidCtrl(String tuneItemName)
+    {
+        TrcPidController pidCtrl = null;
+
+        if (robotBase != null && robotBase.purePursuitDrive != null)
+        {
+            if (tuneItemName.equalsIgnoreCase(TUNE_X_NAME))
+            {
+                pidCtrl = robotBase.purePursuitDrive.getXPosPidCtrl();
+            }
+            else if (tuneItemName.equalsIgnoreCase(TUNE_Y_NAME))
+            {
+                pidCtrl = robotBase.purePursuitDrive.getYPosPidCtrl();
+            }
+            else if (tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME))
+            {
+                pidCtrl = robotBase.purePursuitDrive.getTurnPidCtrl();
+            }
+        }
+
+        return pidCtrl;
+    }   //getTunePidCtrl
+
+    /**
+     * This method is called when a tune move ends or is canceled. It releases the drive base.
+     *
+     * @param context specifies the event of the tune move.
+     * @param canceled specifies true if the move was canceled, false if it finished.
+     */
+    private void tuneDriveDone(Object context, boolean canceled)
+    {
+        // Ignore a replaced move: the new move owns the drive base now.
+        if (context == tuneDriveEvent)
+        {
+            tuneDriveEvent = null;
+            robotBase.driveBase.releaseExclusiveAccess(instanceName);
+            robot.globalTracer.traceInfo(
+                instanceName, "Tune move %s: robotPose=%s",
+                canceled? "canceled": "done", robotBase.driveBase.getFieldPosition());
+        }
+    }   //tuneDriveDone
 
     /**
      * This method publishes the NetworkTable entries for the subsystem to the Dashboard.
@@ -492,27 +672,27 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                     swerveDrive.steerEncoders[MotorIndex.BackRight.value].getRawPosition());
             }
 
-            if (robotBase.gyro != null)
+            if (robotBase.ftcImu != null)
             {
                 dashboard.displayPrintf(
-                    lineNum++, "Gyro(x,y,z): Heading=(%.1f,%.1f,%.1f), Rate=(%.3f,%.3f,%.3f)",
-                    robotBase.gyro.getXHeading().value, robotBase.gyro.getYHeading().value,
-                    robotBase.gyro.getZHeading().value, robotBase.gyro.getXRotationRate().value,
-                    robotBase.gyro.getYRotationRate().value,
-                    robotBase.gyro.getZRotationRate().value);
+                    lineNum++, "Imu(x,y,z): Heading=(%.1f,%.1f,%.1f), Rate=(%.3f,%.3f,%.3f)",
+                    robotBase.ftcImu.getXHeading().value, robotBase.ftcImu.getYHeading().value,
+                    robotBase.ftcImu.getZHeading().value, robotBase.ftcImu.getXRotationRate().value,
+                    robotBase.ftcImu.getYRotationRate().value,
+                    robotBase.ftcImu.getZRotationRate().value);
             }
 
-            if (RobotParams.Preferences.showPidDrive)
+            if (RobotParams.Preferences.showDrivePid)
             {
-                TrcPidController xPidCtrl = robotBase.pidDrive.getXPidCtrl();
+                TrcPidController xPidCtrl = robotBase.purePursuitDrive.getXPosPidCtrl();
                 if (xPidCtrl != null)
                 {
                     xPidCtrl.displayPidInfo(lineNum);
                     lineNum += 2;
                 }
-                robotBase.pidDrive.getYPidCtrl().displayPidInfo(lineNum);
+                robotBase.purePursuitDrive.getYPosPidCtrl().displayPidInfo(lineNum);
                 lineNum += 2;
-                robotBase.pidDrive.getTurnPidCtrl().displayPidInfo(lineNum);
+                robotBase.purePursuitDrive.getTurnPidCtrl().displayPidInfo(lineNum);
                 lineNum += 2;
             }
         }
@@ -540,28 +720,93 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             }
         }
 
+        // Tune status and graph: position from the tune origin along the tuned axis (graph needs fast updates).
+        String tuneItemName = getTuneItemName();
+        TrcPidController tunePidCtrl = tuneItemName != null? getTunePidCtrl(tuneItemName): null;
+        if (tunePidCtrl != null && tuneOrigin != null)
+        {
+            TrcPose2D tunePose = robotBase.driveBase.getFieldPosition().relativeTo(tuneOrigin);
+
+            if (slowLoop)
+            {
+                dashboard.displayPrintf(lineNum++, "Tune %s: tunePose=%s", tuneItemName, tunePose);
+                tunePidCtrl.displayPidInfo(lineNum);
+                lineNum += 2;
+            }
+            dashboard.putNumber(Dashboard.INPUT_RANGE_LOW, 0.0);
+            dashboard.putNumber(Dashboard.TUNE_TARGET, tuneGoal);
+            dashboard.putNumber(
+                Dashboard.TUNE_INPUT,
+                tuneItemName.equalsIgnoreCase(TUNE_X_NAME)? tunePose.x:
+                tuneItemName.equalsIgnoreCase(TUNE_Y_NAME)? tunePose.y: tunePose.angle);
+        }
+
         return lineNum;
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard. It also sets the
+     * tune origin to the current robot pose.
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        // DriveBase doesn't support tuning.
+        TrcPidController pidCtrl = getTunePidCtrl(tuneItemName);
+
+        if (pidCtrl != null)
+        {
+            boolean isTurn = tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME);
+
+            Dashboard.TuneSubsystem.pidCoeffs.setAs(pidCtrl.getPidCoefficients());
+            Dashboard.TuneSubsystem.pidTolerance =
+                isTurn? robotInfo.baseParams.turnPidTolerance: robotInfo.baseParams.drivePidTolerance;
+            Dashboard.TuneSubsystem.target = isTurn? DEF_TUNE_TURN_TARGET: DEF_TUNE_DRIVE_TARGET;
+            // Tune targets are positions from where the robot is now.
+            tuneOrigin = robotBase.driveBase.getFieldPosition();
+            tuneGoal = 0.0;
+            dashboard.putNumber(Dashboard.INPUT_RANGE_LOW, 0.0);
+            dashboard.putNumber(Dashboard.TUNE_TARGET, tuneGoal);
+            dashboard.putNumber(Dashboard.TUNE_INPUT, 0.0);
+            dashboard.updateFtcDashboardConfig();
+            robot.globalTracer.traceInfo(
+                instanceName, "%s: pidCoeffs=%s, pidTolerance=%.1f, target=%.1f, tuneOrigin=%s",
+                tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.pidTolerance,
+                Dashboard.TuneSubsystem.target, tuneOrigin);
+        }
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item. It doesn't move the robot (see
+     * tuneSubsystem).
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard(String subsystemName)
+    public void updateParamsFromDashboard(String tuneItemName)
     {
+        TrcPidController pidCtrl = getTunePidCtrl(tuneItemName);
+
+        if (pidCtrl != null)
+        {
+            // Copy the values into the controller's own coefficients (setPidCoefficients would share the Dashboard
+            // object with the controller).
+            pidCtrl.getPidCoefficients().setAs(Dashboard.TuneSubsystem.pidCoeffs);
+
+            if (tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME))
+            {
+                robotBase.purePursuitDrive.setTurnTolerance(Dashboard.TuneSubsystem.pidTolerance);
+            }
+            else
+            {
+                // PurePursuit has one position tolerance for X and Y.
+                robotBase.purePursuitDrive.setPositionTolerance(Dashboard.TuneSubsystem.pidTolerance);
+            }
+            robot.globalTracer.traceInfo(
+                instanceName, "Tune %s: pidCoeffs=%s, pidTolerance=%.1f",
+                tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.pidTolerance);
+        }
     }   //updateParamsFromDashboard
 
 }   //class DriveBase

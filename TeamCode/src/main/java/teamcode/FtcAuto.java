@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,8 +26,6 @@ import androidx.annotation.NonNull;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
-import java.util.Locale;
-
 import ftclib.driverio.FtcChoiceMenu;
 import ftclib.driverio.FtcDashboard;
 import ftclib.driverio.FtcMatchInfo;
@@ -53,12 +51,6 @@ public class FtcAuto extends FtcOpMode
     //
     // Auto choices enums.
     //
-    public enum Alliance
-    {
-        Red,
-        Blue
-    }   //enum Alliance
-
     public enum AutoStartPos
     {
         Left,
@@ -86,23 +78,22 @@ public class FtcAuto extends FtcOpMode
     public static class AutoChoices
     {
         // Standard choice menus.
-        private final FtcChoiceMenu<Alliance> allianceMenu;
-        private final FtcChoiceMenu<AutoStartPos> startPosMenu;
-        private final FtcValueMenu startDelayMenu;
-        private final FtcChoiceMenu<AutoStrategy> strategyMenu;
-        private final FtcChoiceMenu<PurePursuitDrivePath> ppDrivePathMenu;
-        private final FtcValueMenu xTargetMenu;
-        private final FtcValueMenu yTargetMenu;
-        private final FtcValueMenu turnTargetMenu;
-        private final FtcValueMenu drivePowerMenu;
-        private final FtcValueMenu turnPowerMenu;
-        private final FtcValueMenu timedDrivePowerMenu;
-        private final FtcValueMenu timedDriveTimeMenu;
+        private FtcChoiceMenu<Robot.Alliance> allianceMenu;
+        private FtcChoiceMenu<AutoStartPos> startPosMenu;
+        private FtcValueMenu startDelayMenu;
+        private FtcChoiceMenu<AutoStrategy> strategyMenu;
+        private FtcChoiceMenu<PurePursuitDrivePath> ppDrivePathMenu;
+        private FtcValueMenu xTargetMenu;
+        private FtcValueMenu yTargetMenu;
+        private FtcValueMenu turnTargetMenu;
+        private FtcValueMenu drivePowerMenu;
+        private FtcValueMenu turnPowerMenu;
+        private FtcValueMenu timedDrivePowerMenu;
+        private FtcValueMenu timedDriveTimeMenu;
         // Game specific choice menus.
-        private final FtcChoiceMenu<Boolean> useVisionMenu;
-        private final FtcChoiceMenu<Boolean> scorePreloadMenu;
+        private FtcChoiceMenu<Boolean> useVisionMenu;
+        private FtcChoiceMenu<Boolean> scorePreloadMenu;
         // Standard auto choices.
-        public Alliance alliance = null;
         public AutoStartPos startPos = null;
         public AutoStrategy strategy = null;
         public double startDelay = 0.0;
@@ -118,7 +109,12 @@ public class FtcAuto extends FtcOpMode
         public boolean useVision = false;
         public boolean scorePreload = false;
 
-        public AutoChoices()
+        /**
+         * This method creates all the AutoChoices menus. This method must be called after FtcDashboard is created.
+         * This means this method cannot be called before FtcOpMode.runOpMode is called. In other words, don't call
+         * this during static object instantiation time.
+         */
+        private void createMenus()
         {
             //
             // Construct menus.
@@ -142,14 +138,14 @@ public class FtcAuto extends FtcOpMode
             //
             // Populate choice menus.
             //
-            allianceMenu.addChoice("Red", Alliance.Red, true, startPosMenu);
-            allianceMenu.addChoice("Blue", Alliance.Blue, false, startPosMenu);
+            allianceMenu.addChoice("Red", Robot.Alliance.Red, true, startPosMenu);
+            allianceMenu.addChoice("Blue", Robot.Alliance.Blue, false, startPosMenu);
 
-            startPosMenu.addChoice("Start Position Left", AutoStartPos.Left, true, strategyMenu);
-            startPosMenu.addChoice("Start Position Right", AutoStartPos.Right, false, strategyMenu);
+            startPosMenu.addChoice("Start Position Left", AutoStartPos.Left, true, startDelayMenu);
+            startPosMenu.addChoice("Start Position Right", AutoStartPos.Right, false, startDelayMenu);
 
             strategyMenu.addChoice("Left Auto", AutoStrategy.StartPosLeftAuto, false, useVisionMenu);
-            strategyMenu.addChoice("PurePursuit Drive", AutoStrategy.PurePursuitDrive, false, xTargetMenu);
+            strategyMenu.addChoice("PurePursuit Drive", AutoStrategy.PurePursuitDrive, false, ppDrivePathMenu);
             strategyMenu.addChoice("PID Drive", AutoStrategy.PidDrive, false, xTargetMenu);
             strategyMenu.addChoice("Timed Drive", AutoStrategy.TimedDrive, false, timedDrivePowerMenu);
             strategyMenu.addChoice("Do nothing", AutoStrategy.DoNothing, true);
@@ -158,11 +154,11 @@ public class FtcAuto extends FtcOpMode
             ppDrivePathMenu.addChoice("Path 2", PurePursuitDrivePath.Path2, false);
 
             // Game specific choices.
-            useVisionMenu.addChoice("true", Boolean.TRUE, true, scorePreloadMenu);
-            useVisionMenu.addChoice("false", Boolean.FALSE, false, scorePreloadMenu);
+            useVisionMenu.addChoice("Yes", Boolean.TRUE, true, scorePreloadMenu);
+            useVisionMenu.addChoice("No", Boolean.FALSE, false, scorePreloadMenu);
 
-            scorePreloadMenu.addChoice("true", Boolean.TRUE, true);
-            scorePreloadMenu.addChoice("false", Boolean.FALSE, false);
+            scorePreloadMenu.addChoice("Yes", Boolean.TRUE, true);
+            scorePreloadMenu.addChoice("No", Boolean.FALSE, false);
             //
             // Link Value Menus to their children.
             //
@@ -172,13 +168,17 @@ public class FtcAuto extends FtcOpMode
             turnTargetMenu.setChildMenu(drivePowerMenu);
             drivePowerMenu.setChildMenu(turnPowerMenu);
             timedDrivePowerMenu.setChildMenu(timedDriveTimeMenu);
-        }   //AutoChoices
+        }   //createMenus
 
         /**
          * This method displays the Auto Choice menus for selection and stores the choices.
          */
         private void fetchChoices(FtcDashboard dashboard)
         {
+            if (allianceMenu == null)
+            {
+                createMenus();
+            }
             //
             // Traverse menus.
             //
@@ -186,7 +186,7 @@ public class FtcAuto extends FtcOpMode
             //
             // Fetch choices.
             //
-            alliance = allianceMenu.getCurrentChoiceObject();
+            Dashboard.DashboardParams.alliance = allianceMenu.getCurrentChoiceObject();
             startPos = startPosMenu.getCurrentChoiceObject();
             startDelay = startDelayMenu.getCurrentValue();
             strategy = strategyMenu.getCurrentChoiceObject();
@@ -214,32 +214,34 @@ public class FtcAuto extends FtcOpMode
             // Game specific choices.
             useVision = useVisionMenu.getCurrentChoiceObject();
             scorePreload = scorePreloadMenu.getCurrentChoiceObject();
-
-            // Update Dashboard with AutoChoice alliance.
-            Dashboard.DashboardParams.alliance = autoChoices.alliance;
             //
             // Show choices.
             //
             if (dashboard != null)
             {
-                dashboard.displayPrintf(1, "Auto Choices: %s", autoChoices);
+                dashboard.displayPrintf(1, "Auto Choices[%s]: %s", Dashboard.DashboardParams.alliance, autoChoices);
             }
         }   //fetchChoices
 
+        /**
+         * This method returns the string representation of the auto choices.
+         *
+         * @return auto choices string.
+         */
         @NonNull
         @Override
         public String toString()
         {
-            return "alliance=\"" + alliance + "\" " +
+            return "alliance=\"" + Dashboard.DashboardParams.alliance + "\" " +
                    "startPos=\"" + startPos + "\" " +
                    "strategy=\"" + strategy + "\" " +
                    "startDelay=" + startDelay + " sec " +
                    "xDistance=" + xDriveDistance + " ft " +
                    "yDistance=" + yDriveDistance + " ft " +
                    "turnDegrees=" + turnAngle + " deg " +
-                   "drivePower=" + drivePower + "\" " +
-                   "turnPower=" + turnPower + "\" " +
-                   "timedDrivePower=" + timedDrivePower + "\" " +
+                   "drivePower=" + drivePower + " " +
+                   "turnPower=" + turnPower + " " +
+                   "timedDrivePower=" + timedDrivePower + " " +
                    "timedDriveTime=" + timedDriveTime + " sec " +
                    "ppPathFile=\"" + purePursuitPathFile + "\" " +
                    // Game specific choices.
@@ -254,6 +256,7 @@ public class FtcAuto extends FtcOpMode
     public static final AutoChoices autoChoices = new AutoChoices();
     private Robot robot;
     private TrcRobot.RobotCommand autoCommand;
+    private boolean autoInitPending = false;
 
     //
     // Implements FtcOpMode abstract method.
@@ -267,19 +270,23 @@ public class FtcAuto extends FtcOpMode
     public void robotInit()
     {
         //
-        // Create and initialize robot object.
+        // Get the match info first so the trace log has the match name from the start (a log closed by a crash keeps
+        // it). The menus don't need the robot.
         //
-        robot = new Robot(TrcRobot.getRunMode());
+        Robot.matchInfo = FtcMatchInfo.getMatchInfo();
         //
-        // Open trace log.
+        // Open trace log before creating the robot so robot init is logged too. stopMode renames it with the match
+        // start timestamp.
         //
         if (RobotParams.Preferences.useTraceLog)
         {
-            Robot.matchInfo = FtcMatchInfo.getMatchInfo();
-            String filePrefix = String.format(
-                Locale.US, "%s%02d_Auto", Robot.matchInfo.matchType, Robot.matchInfo.matchNumber);
-            TrcDbgTrace.openTraceLog(RobotParams.Robot.logFolderPath, filePrefix);
+            TrcDbgTrace.openTraceLog(RobotParams.Robot.logFolderPath, Robot.matchInfo.getLogName("Auto"));
+            TrcDbgTrace.setTraceLogEnabled(true);
         }
+        //
+        // Create and initialize robot object.
+        //
+        robot = new Robot(TrcRobot.getRunMode());
         autoChoices.fetchChoices(robot.dashboard);
         //
         // Create autonomous command according to chosen strategy.
@@ -325,32 +332,39 @@ public class FtcAuto extends FtcOpMode
                 autoCommand = null;
                 break;
         }
-
-//        if (robot.vision != null)
-//        {
-//            // If necessary, enable vision early so we can detect target before match starts.
-//            // Only enable the necessary vision for that purpose.
-//            if (robot.vision.limelightVision != null)
-//            {
-//                robot.globalTracer.traceInfo(moduleName, "Enabling LimelightAprilTagVision.");
-//                robot.vision.setLimelightVisionEnabled(Vision.LimelightPipelineType.AprilTag, true);
-//            }
-//
-//            if (robot.vision.frontCamAprilTagVision != null)
-//            {
-//                robot.globalTracer.traceInfo(moduleName, "Enabling frontCamAprilTagVision.");
-//                robot.vision.setWebcamAprilTagVisionEnabled(true);
-//            }
-//
-//            if (robot.vision.backCamColorBlobVision != null)
-//            {
-//                robot.globalTracer.traceInfo(moduleName, "Enabling backCamColorBlobVision.");
-//                robot.vision.setColorBlobVisionEnabled(
-//                    autoChoices.alliance == Alliance.Red? Vision.ColorBlobType.RedBlob: Vision.ColorBlobType.BlueBlob,
-//                    true);
-//            }
-//        }
+        // Init subsystems for every strategy: it also enables odometry, which the drive strategies need.
+        autoInitPending = true;
     }   //robotInit
+
+    /**
+     * This method is called once by doPendingAutoInit, after we fetched auto choices but before the match starts.
+     * This contains code to set things up for autonomous. This saves time because we are doing all these before the
+     * match starts.
+     */
+    private void autoInit()
+    {
+        // Start pre-match vision localization (position and heading, Continuous until Start). initPeriodic localizes
+        // on stable AprilTag poses. Until then, the robot uses the start position set from the auto choices below.
+        robot.subsystemsInit(TrcRobot.RunMode.AUTO_MODE, true, false);
+        // Set up robot start position according to auto choices (after odometry is enabled, which resets the pose).
+        if (robot.robotBase != null)
+        {
+            robot.setRobotStartPosition(autoChoices);
+        }
+    }   //autoInit
+
+    /**
+     * This method calls autoInit once if robotInit selected an auto that needs it. It is called from initPeriodic,
+     * and from startMode in case Start was pressed before initPeriodic ever ran.
+     */
+    private void doPendingAutoInit()
+    {
+        if (autoInitPending)
+        {
+            autoInitPending = false;
+            autoInit();
+        }
+    }   //doPendingAutoInit
 
     //
     // Overrides TrcRobot.RobotMode methods.
@@ -364,6 +378,13 @@ public class FtcAuto extends FtcOpMode
     @Override
     public void initPeriodic()
     {
+        // Do it here instead of robotInit, so it runs after robotInit has finished and periodic threads are running.
+        doPendingAutoInit();
+        // Localize before the match starts. Periodic tasks (including VisionLocalizer's) only run after Start.
+        if (robot.visionLocalizer != null)
+        {
+            robot.visionLocalizer.initPeriodicLocalize();
+        }
     }   //initPeriodic
 
     /**
@@ -377,27 +398,17 @@ public class FtcAuto extends FtcOpMode
     @Override
     public void startMode(TrcRobot.RunMode prevMode, TrcRobot.RunMode nextMode)
     {
-        if (TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.setTraceLogEnabled(true);
-        }
         robot.globalTracer.traceInfo(
             moduleName, "***** Starting autonomous: " + TrcTimer.getCurrentTimeString() + " *****");
-        if (Robot.matchInfo != null)
-        {
-            robot.globalTracer.logInfo(moduleName, "MatchInfo", Robot.matchInfo.toString());
-        }
+        robot.globalTracer.logInfo(moduleName, "MatchInfo", Robot.matchInfo.toString());
         robot.globalTracer.logInfo(moduleName, "AutoChoices", autoChoices.toString());
         robot.dashboard.clearDisplay();
+        // In case Start was pressed during the auto choice menus and initPeriodic never ran.
+        doPendingAutoInit();
         //
         // Tell robot object opmode is about to start so it can do the necessary start initialization for the mode.
         //
         robot.startMode(nextMode);
-
-        if (robot.battery != null)
-        {
-            robot.battery.setEnabled(true);
-        }
 
         if (autoCommand != null)
         {
@@ -447,19 +458,14 @@ public class FtcAuto extends FtcOpMode
         //
         robot.stopMode(prevMode);
 
-        if (robot.battery != null)
-        {
-            robot.battery.setEnabled(false);
-        }
-
         robot.globalTracer.traceInfo(
             moduleName, "***** Stopping autonomous: " + TrcTimer.getCurrentTimeString() + " *****");
         printPerformanceMetrics();
 
-        if (TrcDbgTrace.isTraceLogOpened())
-        {
-            TrcDbgTrace.closeTraceLog(null);
-        }
+        // Rename the log with the match start timestamp (FtcOpMode marks the mode start) instead of the Init timestamp,
+        // so the log can be matched to the match schedule. Does nothing if the trace log isn't open (e.g. useTraceLog
+        // is off).
+        TrcDbgTrace.closeTraceLog(Robot.matchInfo.getLogName("Auto"));
     }   //stopMode
 
     /**
@@ -483,5 +489,4 @@ public class FtcAuto extends FtcOpMode
             autoCommand.cmdPeriodic(elapsedTime);
         }
     }   //periodic
-
 }   //class FtcAuto

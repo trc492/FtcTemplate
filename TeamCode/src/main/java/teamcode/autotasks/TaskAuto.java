@@ -51,6 +51,7 @@ public class TaskAuto extends TrcAutoTask<TaskAuto.State>
         }   //TaskParams
 
         @NonNull
+        @Override
         public String toString()
         {
             return "()";
@@ -167,5 +168,5 @@ public class TaskAuto extends TrcAutoTask<TaskAuto.State>
                 break;
         }
     }   //runTaskState
- 
+
 }   //class TaskAuto
