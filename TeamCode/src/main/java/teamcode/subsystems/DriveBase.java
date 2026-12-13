@@ -22,6 +22,7 @@
 
 package teamcode.subsystems;
 
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 
 import ftclib.drivebase.FtcDifferentialBase;
@@ -33,7 +34,6 @@ import ftclib.drivebase.FtcSwerveBase;
 import ftclib.driverio.FtcDashboard;
 import ftclib.motor.FtcMotorActuator;
 import ftclib.sensor.FtcPinpointOdometry;
-import ftclib.sensor.GoBildaPinpointDriver;
 import teamcode.Dashboard;
 import teamcode.Robot;
 import teamcode.RobotParams;

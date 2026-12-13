@@ -25,7 +25,6 @@ package teamcode.indicators;
 import ftclib.drivebase.FtcRobotBase;
 import ftclib.drivebase.FtcRobotBase.IndicatorInfo;
 import ftclib.driverio.FtcGobildaIndicatorLight;
-import ftclib.driverio.FtcGobildaPrism;
 import ftclib.driverio.FtcRevBlinkin;
 import trclib.drivebase.TrcDriveBase;
 import trclib.driverio.TrcGobildaIndicatorLight;
