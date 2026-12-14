@@ -94,7 +94,6 @@ public class RobotParams
         public static boolean showDriveBaseStatus               = !inCompetition && debugDriveBase;
         public static boolean showDrivePid                      = false;
         public static boolean showDriveBaseGraph                = false;
-        public static boolean tuneDriveBase                     = false;
         // goBILDA Pinpoint odometry only: check the Pinpoint heading against the Control Hub IMU, log drift, and
         // optionally correct it.
         public static boolean usePinpointHeadingCheck           = true;

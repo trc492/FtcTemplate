@@ -699,13 +699,18 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
         if (RobotParams.Preferences.showDriveBaseGraph)
         {
-            for (TrcMotor motor : robotBase.driveMotors)
+            if (robotBase.driveBase.isDriveVelocityControlEnabled())
             {
-                dashboard.putNumber(motor.getName() + ".Velocity", motor.getVelocity());
-                dashboard.putNumber(motor.getName() + ".TargetVel", motor.getPidTarget());
+                // Wheel velocity graph: only meaningful when the drive base commands wheel velocities.
+                for (TrcMotor motor : robotBase.driveMotors)
+                {
+                    dashboard.putNumber(motor.getName() + ".Velocity", motor.getVelocity());
+                    dashboard.putNumber(motor.getName() + ".TargetVel", motor.getPidTarget());
+                }
+                dashboard.putNumber(
+                    "DriveMotorMaxVel", robotBase.driveBase.getDriveVelocityParams().maxWheelVelocity);
+                dashboard.putNumber("DriveMotorMinVel", 0.0);
             }
-            dashboard.putNumber("DriveMotorMaxVel", robotInfo.baseParams.driveMotorMaxVelocity);
-            dashboard.putNumber("DriveMotorMinVel", 0.0);
 
             if (robotBase instanceof FtcSwerveBase)
             {

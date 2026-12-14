@@ -40,7 +40,6 @@ import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdTimedDrive;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
-import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcElapsedTimer;
@@ -409,38 +408,6 @@ public class FtcTest extends FtcTeleOp
         }
     }   //periodic
 
-    /**
-     * This method tunes the drive motors velocity control as well as steering PID if it's a Swerve Drive Base.
-     *
-     * @param velocity specifies the velocity to be set to all drive motors.
-     * @param steerAngle specifies the steer angle if it is swerve drive. For other drive bases, steer angle 0 and 90
-     *        will turn drive motors forward, 180 and 270 will turn them backward. This allows the user to run the
-     *        robot back and forth for tuning drive motor velocity control PID. It also allows the user to tune
-     *        steer motor PID.
-     */
-    private void tuneDriveMotors(double velocity, double steerAngle)
-    {
-        if (robot.robotBase instanceof FtcSwerveBase)
-        {
-            FtcSwerveBase swerveDrive = (FtcSwerveBase) robot.robotBase;
-            swerveDrive.setSteerAngle(steerAngle, false, true);
-        }
-        else if (steerAngle == 180.0 || steerAngle == 270.0)
-        {
-            velocity = -velocity;
-        }
-
-        if (Dashboard.SubsystemDrivebase.driveBaseParams.driveMotorVelControlEnabled &&
-            Dashboard.SubsystemDrivebase.driveBaseParams.driveMotorVelPidCoeffs != null)
-        {
-            // DriveMotor velocity control is enabled, let's tune DriveMotor velocity PID.
-            for (TrcMotor motor: robot.robotBase.driveMotors)
-            {
-                motor.setVelocity(velocity);
-            }
-        }
-    }   //tuneDriveMotors
-
     //
     // Overrides TrcGameController.ButtonHandler in TeleOp.
     //
@@ -484,25 +451,7 @@ public class FtcTest extends FtcTeleOp
                 break;
 
             case DpadUp:
-                if (testChoices.test == Test.SubsystemsTest)
-                {
-                    if (RobotParams.Preferences.tuneDriveBase && robot.robotBase != null)
-                    {
-                        // We are controlling drive base motors, make sure TeleOp doesn't interfere.
-                        if (pressed)
-                        {
-                            setControlsEnabled(false);
-                            tuneDriveMotors(Dashboard.SubsystemDrivebase.driveBaseParams.driveMotorMaxVelocity, 0.0);
-                        }
-                        else
-                        {
-                            robot.robotBase.cancel();
-                            setControlsEnabled(true);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                else if (testChoices.test == Test.TuneSubsystem)
+                if (testChoices.test == Test.TuneSubsystem)
                 {
                     if (pressed)
                     {
@@ -534,25 +483,7 @@ public class FtcTest extends FtcTeleOp
                 break;
 
             case DpadDown:
-                if (testChoices.test == Test.SubsystemsTest)
-                {
-                    if (RobotParams.Preferences.tuneDriveBase && robot.robotBase != null)
-                    {
-                        // We are controlling drive base motors, make sure TeleOp doesn't interfere.
-                        if (pressed)
-                        {
-                            setControlsEnabled(false);
-                            tuneDriveMotors(Dashboard.SubsystemDrivebase.driveBaseParams.driveMotorMaxVelocity, 180.0);
-                        }
-                        else
-                        {
-                            robot.robotBase.cancel();
-                            setControlsEnabled(true);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                else if (testChoices.test == Test.TuneSubsystem)
+                if (testChoices.test == Test.TuneSubsystem)
                 {
                     if (pressed)
                     {
@@ -581,45 +512,7 @@ public class FtcTest extends FtcTeleOp
                 break;
 
             case DpadLeft:
-                if (testChoices.test == Test.SubsystemsTest)
-                {
-                    if (RobotParams.Preferences.tuneDriveBase && robot.robotBase != null)
-                    {
-                        // We are controlling drive base motors, make sure TeleOp doesn't interfere.
-                        if (pressed)
-                        {
-                            setControlsEnabled(false);
-                            tuneDriveMotors(Dashboard.SubsystemDrivebase.driveBaseParams.driveMotorMaxVelocity, 270.0);
-                        }
-                        else
-                        {
-                            robot.robotBase.cancel();
-                            setControlsEnabled(true);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
-                break;
-
             case DpadRight:
-                if (testChoices.test == Test.SubsystemsTest)
-                {
-                    if (RobotParams.Preferences.tuneDriveBase && robot.robotBase != null)
-                    {
-                        // We are controlling drive base motors, make sure TeleOp doesn't interfere.
-                        if (pressed)
-                        {
-                            setControlsEnabled(false);
-                            tuneDriveMotors(Dashboard.SubsystemDrivebase.driveBaseParams.driveMotorMaxVelocity, 90.0);
-                        }
-                        else
-                        {
-                            robot.robotBase.cancel();
-                            setControlsEnabled(true);
-                        }
-                    }
-                    passToTeleOp = false;
-                }
                 break;
 
             case Back:
