@@ -306,7 +306,7 @@ public class FtcAuto extends FtcOpMode
                     autoCommand = new CmdPurePursuitDrive(
                         robot.robotBase.driveBase, robot.robotInfo.baseParams.xDrivePidCoeffs,
                         robot.robotInfo.baseParams.yDrivePidCoeffs, robot.robotInfo.baseParams.turnPidCoeffs,
-                        robot.robotInfo.baseParams.velPidCoeffs);
+                        robot.robotInfo.baseParams.pathVelPidCoeffs);
                 }
                 break;
 

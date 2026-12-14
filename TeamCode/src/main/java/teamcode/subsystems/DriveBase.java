@@ -103,7 +103,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             new TrcPidController.PidCoefficients(0.035, 0.0, 0.0, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients turnPidCoeffs =
             new TrcPidController.PidCoefficients(0.018, 0.0, 0.0, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients velPidCoeffs =
+        private static final TrcPidController.PidCoefficients pathVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0125, 0.0);
         private static final TrcPidController.PidCoefficients steerPidCoeffs =
             new TrcPidController.PidCoefficients(0.0054, 0.0, 0.00039, 0.0, 0.0);
@@ -113,7 +113,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             .setXPidParams(drivePidCoeffs, 0.5)
             .setYPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 0.25)
-            .setVelocityPidParams(velPidCoeffs)
+            .setPathVelocityPidParams(pathVelPidCoeffs)
             .setMotionProfileParams(30.0, 150.0, 150.0);
         public static TrcSwerveDrive.SwerveParams swerveParams = new TrcSwerveDrive.SwerveParams()
             .setSteerMotorPidParams(
@@ -174,7 +174,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             new TrcPidController.PidCoefficients(0.025, 0.02, 0.003, 0.0, 5.0);
         private static final TrcPidController.PidCoefficients turnPidCoeffs =
             new TrcPidController.PidCoefficients(0.04, 0.0, 0.002, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients velPidCoeffs =
+        private static final TrcPidController.PidCoefficients pathVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
@@ -182,7 +182,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             .setXPidParams(xDrivePidCoeffs, 1.0)
             .setYPidParams(yDrivePidCoeffs, 1.0)
             .setTurnPidParams(turnPidCoeffs, 0.5)
-            .setVelocityPidParams(velPidCoeffs)
+            .setPathVelocityPidParams(pathVelPidCoeffs)
             .setMotionProfileParams(30.0, 150.0, 150.0);
 
         public MecanumRobotInfo()
@@ -225,14 +225,14 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             new TrcPidController.PidCoefficients(0.035, 0.0, 0.0, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients turnPidCoeffs =
             new TrcPidController.PidCoefficients(0.018, 0.0, 0.0, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients velPidCoeffs =
+        private static final TrcPidController.PidCoefficients pathVelPidCoeffs =
             new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0125, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
             .setPidTolerances(2.0, 2.0)
             .setYPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 0.25)
-            .setVelocityPidParams(velPidCoeffs)
+            .setPathVelocityPidParams(pathVelPidCoeffs)
             .setMotionProfileParams(30.0, 150.0, 150.0);
 
         public DifferentialRobotInfo()
