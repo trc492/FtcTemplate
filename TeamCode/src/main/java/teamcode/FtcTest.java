@@ -46,7 +46,6 @@ import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcElapsedTimer;
 import trclib.vision.TrcVision;
-import trclib.vision.TrcVisionLocalizer;
 
 /**
  * This class contains the Test Mode program. It extends FtcTeleOp so that we can teleop control the robot for
@@ -509,7 +508,8 @@ public class FtcTest extends FtcTeleOp
                 {
                     if (pressed)
                     {
-                        // Apply the Dashboard tune parameters and move to the next preset target.
+                        // Apply the Dashboard tune parameters and move to the next target (subsystem motors: next
+                        // preset; drive base: Dashboard target).
                         TrcSubsystem.performTuneAction(
                             TrcSubsystem.TuneAction.NextTargetUp, Dashboard.TuneSubsystem.subsystemName);
                         robot.globalTracer.traceInfo(
@@ -541,7 +541,8 @@ public class FtcTest extends FtcTeleOp
                 {
                     if (pressed)
                     {
-                        // Apply the Dashboard tune parameters and move to the next preset target.
+                        // Apply the Dashboard tune parameters and move to the previous target (subsystem motors:
+                        // previous preset; drive base: tune origin).
                         TrcSubsystem.performTuneAction(
                             TrcSubsystem.TuneAction.NextTargetDown, Dashboard.TuneSubsystem.subsystemName);
                         robot.globalTracer.traceInfo(
@@ -606,36 +607,6 @@ public class FtcTest extends FtcTeleOp
                         }
                     }
                     passToTeleOp = false;
-                }
-                else if (testChoices.test == Test.VisionTest)
-                {
-                    if (robot.vision != null)
-                    {
-                        if (pressed)
-                        {
-                            if (!driverAltFunc)
-                            {
-                                if (robot.visionLocalizer != null)
-                                {
-                                    robot.visionLocalizer.setLocalizationMode(
-                                        TrcVisionLocalizer.LocalizationMode.OneShot, true);
-                                    robot.globalTracer.traceInfo(
-                                        moduleName, "LocalizeRobot: robotPose= %s",
-                                        robot.robotBase.driveBase.getFieldPosition());
-                                }
-                            }
-                            else
-                            {
-                                Dashboard.DashboardParams.alliance =
-                                    Dashboard.DashboardParams.alliance == Robot.Alliance.Blue?
-                                        Robot.Alliance.Red: Robot.Alliance.Blue;
-                                robot.globalTracer.traceInfo(
-                                    moduleName,
-                                    ">>>>> Toggle alliance: alliance=" + Dashboard.DashboardParams.alliance);
-                            }
-                        }
-                        passToTeleOp = false;
-                    }
                 }
                 break;
 
