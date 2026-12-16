@@ -139,6 +139,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             new TrcPidController.PidCoefficients(0.0054, 0.0, 0.00039, 0.0, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
+            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
             .setPidTolerances(2.0, 2.0)
             .setXPidParams(drivePidCoeffs, 0.5)
             .setYPidParams(drivePidCoeffs, 0.5)
@@ -154,7 +155,6 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public SwerveRobotInfo()
         {
             this.setBaseParams(baseParams)
-                .setRobotInfo(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
                 // The drive base uses the Pinpoint heading: the hub IMU is not created for it, its info is for the
                 // Pinpoint heading check (RobotParams.Preferences.usePinpointHeadingCheck).
                 .setIMUInfo(
@@ -208,6 +208,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
+            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
             .setPidTolerances(2.0, 2.0)
             .setXPidParams(xDrivePidCoeffs, 1.0)
             .setYPidParams(yDrivePidCoeffs, 1.0)
@@ -218,7 +219,6 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public MecanumRobotInfo()
         {
             this.setBaseParams(baseParams)
-                .setRobotInfo(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
                 // The drive base uses the Pinpoint heading: the hub IMU is not created for it, its info is for the
                 // Pinpoint heading check (RobotParams.Preferences.usePinpointHeadingCheck).
                 .setIMUInfo(
@@ -259,6 +259,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0125, 0.0);
 
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
+            .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
             .setPidTolerances(2.0, 2.0)
             .setYPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 0.25)
@@ -268,7 +269,6 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public DifferentialRobotInfo()
         {
             this.setBaseParams(baseParams)
-                .setRobotInfo(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
                 // Motor odometry: the drive base uses the hub IMU for heading.
                 .setIMUInfo(
                     "imu",
