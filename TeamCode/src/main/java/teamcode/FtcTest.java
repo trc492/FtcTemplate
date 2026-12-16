@@ -35,12 +35,11 @@ import ftclib.driverio.FtcGamepad;
 import ftclib.driverio.FtcMenu;
 import ftclib.driverio.FtcValueMenu;
 import ftclib.vision.FtcVisionManager.VisionJob;
+import teamcode.subsystems.DriveBase;
 import teamcode.vision.Vision;
-import trclib.command.CmdDriveCharacterization;
 import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdTimedDrive;
-import trclib.drivebase.TrcDriveBase;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
 import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
@@ -64,7 +63,6 @@ public class FtcTest extends FtcTeleOp
         SubsystemsTest,
         DriveSpeedTest,
         DriveMotorsTest,
-        DriveCharacterization,
         XTimedDrive,
         YTimedDrive,
         TuneSubsystem,
@@ -105,7 +103,6 @@ public class FtcTest extends FtcTeleOp
             testMenu.addChoice("Subsystems test", Test.SubsystemsTest, true);
             testMenu.addChoice("Drive speed test", Test.DriveSpeedTest, false);
             testMenu.addChoice("Drive motors test", Test.DriveMotorsTest, false);
-            testMenu.addChoice("Drive characterization", Test.DriveCharacterization, false);
             testMenu.addChoice("X Timed drive", Test.XTimedDrive, false, timedDrivePowerMenu);
             testMenu.addChoice("Y Timed drive", Test.YTimedDrive, false, timedDrivePowerMenu);
             testMenu.addChoice("Tune Subsystem", Test.TuneSubsystem, false);
@@ -221,30 +218,6 @@ public class FtcTest extends FtcTeleOp
                 }
                 break;
 
-            case DriveCharacterization:
-                if (robot.robotBase != null)
-                {
-                    // The robot drives itself back and forth, strafes and turns in place: it needs a clear run of
-                    // testDistance. Any driver button stops it.
-                    TrcDriveBase.DriveVelocityParams velParams = robot.robotBase.driveBase.getDriveVelocityParams();
-                    boolean motorsScaled = velParams != null && velParams.wheelPosScale != null;
-
-                    if (motorsScaled || Dashboard.DriveCharacterization.wheelPosScale > 0.0)
-                    {
-                        CmdDriveCharacterization.Params params =
-                            new CmdDriveCharacterization.Params(Dashboard.DriveCharacterization.testDistance)
-                                .setMinBatteryVoltage(Dashboard.DriveCharacterization.minBatteryVoltage);
-
-                        if (!motorsScaled)
-                        {
-                            params.setWheelPosScale(Dashboard.DriveCharacterization.wheelPosScale);
-                        }
-                        testCommand = new CmdDriveCharacterization(robot.robotBase.driveBase, params);
-                        testCommand.start();
-                    }
-                }
-                break;
-
             case XTimedDrive:
             case YTimedDrive:
                 if (robot.robotBase != null &&
@@ -304,18 +277,11 @@ public class FtcTest extends FtcTeleOp
     @Override
     public void stopMode(TrcRobot.RunMode prevMode, TrcRobot.RunMode nextMode)
     {
-        switch (testChoices.test)
+        if (testChoices.test == Test.SwerveCalibration && robot.robotBase != null &&
+            robot.robotBase instanceof FtcSwerveBase)
         {
-            case SwerveCalibration:
-                if (robot.robotBase != null && robot.robotBase instanceof FtcSwerveBase)
-                {
-                    robot.globalTracer.traceInfo(moduleName, "Stop Swerve Calibration.");
-                    ((FtcSwerveBase) robot.robotBase).stopSteeringCalibration();
-                }
-                break;
-
-            default:
-                break;
+            robot.globalTracer.traceInfo(moduleName, "Stop Swerve Calibration.");
+            ((FtcSwerveBase) robot.robotBase).stopSteeringCalibration();
         }
 
         if (testCommand != null)
@@ -355,21 +321,6 @@ public class FtcTest extends FtcTeleOp
                 if (testCommand != null && slowPeriodicLoop)
                 {
                     lineNum = ((CmdDriveSpeedTest) testCommand).displayStatus(lineNum);
-                }
-                break;
-
-            case DriveCharacterization:
-                if (slowPeriodicLoop)
-                {
-                    if (testCommand != null)
-                    {
-                        lineNum = ((CmdDriveCharacterization) testCommand).displayStatus(lineNum);
-                    }
-                    else if (robot.robotBase != null)
-                    {
-                        robot.dashboard.displayPrintf(
-                            lineNum++, "Set Dashboard DriveCharacterization.wheelPosScale first.");
-                    }
                 }
                 break;
 
@@ -474,12 +425,14 @@ public class FtcTest extends FtcTeleOp
         }
         robot.dashboard.displayPrintf(15, "Driver: " + button + "=" + (pressed? "pressed": "released"));
 
-        if (testChoices.test == Test.DriveCharacterization && testCommand != null && testCommand.isActive())
+        if (testChoices.test == Test.TuneSubsystem &&
+            Dashboard.TuneSubsystem.subsystemName.equalsIgnoreCase(DriveBase.TUNE_CHARACTERIZE_NAME) &&
+            robot.robotDriveBase.isCharacterizationActive())
         {
-            // The robot is driving itself: any driver button stops it.
+            // The drive characterization drives the robot by itself: any driver button stops it.
             if (pressed)
             {
-                testCommand.cancel();
+                TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.Stop, DriveBase.TUNE_CHARACTERIZE_NAME);
             }
             return;
         }

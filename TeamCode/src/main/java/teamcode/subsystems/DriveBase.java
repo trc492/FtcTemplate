@@ -39,6 +39,7 @@ import teamcode.Robot;
 import teamcode.RobotParams;
 import teamcode.indicators.LEDIndicator;
 import teamcode.vision.Vision;
+import trclib.command.CmdDriveCharacterization;
 import trclib.controller.TrcPidController;
 import trclib.dataprocessor.TrcUtil;
 import trclib.drivebase.TrcDriveBase;
@@ -47,7 +48,10 @@ import trclib.drivebase.TrcSwerveDrive;
 import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcEvent;
+import trclib.robotcore.TrcRobot;
+import trclib.robotcore.TrcTaskMgr;
 import trclib.subsystem.TrcSubsystem;
+import trclib.timer.TrcTimer;
 
 /**
  * This class creates the appropriate Robot Drive Base according to the specified robot type.
@@ -70,6 +74,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     public static final String TUNE_X_NAME = SUBSYSTEM_NAME + ".X";
     public static final String TUNE_Y_NAME = SUBSYSTEM_NAME + ".Y";
     public static final String TUNE_TURN_NAME = SUBSYSTEM_NAME + ".Turn";
+    // Tune item that runs the drive characterization (CmdDriveCharacterization) with the Dashboard
+    // DriveCharacterization parameters: Start runs it, Back stops it. The robot drives by itself.
+    public static final String TUNE_CHARACTERIZE_NAME = SUBSYSTEM_NAME + ".Characterize";
     // Default tune targets when loading the tune params.
     private static final double DEF_TUNE_DRIVE_TARGET = 24.0;
     private static final double DEF_TUNE_TURN_TARGET = 90.0;
@@ -277,6 +284,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     // Position from the tune origin the robot is driving to: the Dashboard target or 0 (back to the origin).
     private double tuneGoal = 0.0;
     private TrcEvent tuneDriveEvent = null;
+    private CmdDriveCharacterization characterization = null;
+    private TrcTaskMgr.TaskObject characterizationTaskObj = null;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -384,7 +393,10 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     {
         if (robotBase != null)
         {
-            robotBase.cancel();
+            stopCharacterization();
+            // A tune move owns the drive base: only its owner can cancel it (its callback then releases the drive
+            // base). Canceling with a null owner is ignored while the drive base is owned.
+            robotBase.cancel(tuneDriveEvent != null? instanceName: null);
         }
     }   //cancel
 
@@ -421,6 +433,12 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     public void subsystemControl(boolean altFunc, double... inputs)
     {
         double driveScale, turnScale;
+
+        // The drive characterization drives the robot by itself.
+        if (isCharacterizationActive())
+        {
+            return;
+        }
 
         if (slowDrive)
         {
@@ -464,6 +482,11 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     @Override
     public void subsystemAction(Action action, Object context)
     {
+        if (robotBase == null)
+        {
+            return;
+        }
+
         switch (action)
         {
             case ToggleDriveMode:
@@ -488,7 +511,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                     robotBase.driveBase.setGyroAssistEnabled(null);
                     robot.globalTracer.traceInfo(instanceName, ">>>>> Disabling GyroAssist.");
                 }
-                else
+                else if (robotBase.purePursuitDrive != null)
                 {
                     robotBase.driveBase.setGyroAssistEnabled(robotBase.purePursuitDrive.getTurnPidCtrl());
                     robot.globalTracer.traceInfo(instanceName, ">>>>> Enabling GyroAssist.");
@@ -516,9 +539,10 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
     /**
      * This method is called to move the tune item after its tune parameters were applied from the Dashboard (except
-     * for Stop). The robot drives with PurePursuit along the tuned axis only: GoToTarget and NextTargetUp drive to the
-     * Dashboard target position from the tune origin, NextTargetDown drives back to the tune origin. The drive base is
-     * owned by the tune move, so gamepad drive is ignored until the move ends or stops.
+     * for Stop). For the PID items, the robot drives with PurePursuit along the tuned axis only: GoToTarget and
+     * NextTargetUp drive to the Dashboard target position from the tune origin, NextTargetDown drives back to the tune
+     * origin. The drive base is owned by the tune move, so gamepad drive is ignored until the move ends or stops. For
+     * DriveBase.Characterize, GoToTarget runs the drive characterization and Stop stops it.
      *
      * @param action specifies the tune action to perform.
      * @param tuneItemName specifies the name of the tune item.
@@ -526,47 +550,62 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     @Override
     public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        if (getTunePidCtrl(tuneItemName) != null)
+        if (robotBase != null)
         {
-            if (action == TuneAction.Stop)
+            if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
             {
-                // The move's event callback releases the drive base.
-                robotBase.purePursuitDrive.cancel(instanceName);
-                robot.globalTracer.traceInfo(instanceName, "Tune %s: Stop.", tuneItemName);
-            }
-            else
-            {
-                // Two positions, like a two-position servo: GoToTarget (Start) and NextTargetUp (DpadUp) both drive to
-                // the Dashboard target, NextTargetDown (DpadDown) drives back to the tune origin.
-                tuneGoal = action == TuneAction.NextTargetDown? 0.0: Dashboard.TuneSubsystem.target;
-                if (tuneOrigin == null)
+                // GoToTarget (Start) runs the characterization, Stop (Back) stops it, DpadUp/DpadDown do nothing.
+                if (action == TuneAction.GoToTarget)
                 {
-                    tuneOrigin = robotBase.driveBase.getFieldPosition();
+                    startCharacterization();
                 }
-                TrcPose2D targetPose = tuneOrigin.addRelativePose(
-                    new TrcPose2D(
-                        tuneItemName.equalsIgnoreCase(TUNE_X_NAME)? tuneGoal: 0.0,
-                        tuneItemName.equalsIgnoreCase(TUNE_Y_NAME)? tuneGoal: 0.0,
-                        tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME)? tuneGoal: 0.0));
-
-                if (robotBase.driveBase.acquireExclusiveAccess(instanceName))
+                else if (action == TuneAction.Stop)
                 {
-                    // Replace a move in progress (its callback is ignored, see tuneDriveDone).
-                    TrcEvent event = new TrcEvent(instanceName + ".tuneDrive");
-                    tuneDriveEvent = event;
-                    event.setCallback(this::tuneDriveDone, event);
-                    robotBase.purePursuitDrive.start(
-                        instanceName, event, 0.0, false, robotInfo.baseParams.profiledMaxDriveVelocity,
-                        robotInfo.baseParams.profiledMaxDriveAcceleration,
-                        robotInfo.baseParams.profiledMaxDriveDeceleration, null, targetPose);
-                    robot.globalTracer.traceInfo(
-                        instanceName, "Tune %s: action=%s, goal=%.1f, targetPose=%s",
-                        tuneItemName, action, tuneGoal, targetPose);
+                    stopCharacterization();
+                }
+            }
+            else if (getTunePidCtrl(tuneItemName) != null)
+            {
+                if (action == TuneAction.Stop)
+                {
+                    // The move's event callback releases the drive base.
+                    robotBase.purePursuitDrive.cancel(instanceName);
+                    robot.globalTracer.traceInfo(instanceName, "Tune %s: Stop.", tuneItemName);
                 }
                 else
                 {
-                    robot.globalTracer.traceWarn(
-                        instanceName, "Tune %s: drive base is owned by someone else, not moving.", tuneItemName);
+                    // Two positions, like a two-position servo: GoToTarget (Start) and NextTargetUp (DpadUp) both
+                    // drive to the Dashboard target, NextTargetDown (DpadDown) drives back to the tune origin.
+                    tuneGoal = action == TuneAction.NextTargetDown? 0.0: Dashboard.TuneSubsystem.target;
+                    if (tuneOrigin == null)
+                    {
+                        tuneOrigin = robotBase.driveBase.getFieldPosition();
+                    }
+                    TrcPose2D targetPose = tuneOrigin.addRelativePose(
+                        new TrcPose2D(
+                            tuneItemName.equalsIgnoreCase(TUNE_X_NAME)? tuneGoal: 0.0,
+                            tuneItemName.equalsIgnoreCase(TUNE_Y_NAME)? tuneGoal: 0.0,
+                            tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME)? tuneGoal: 0.0));
+
+                    if (robotBase.driveBase.acquireExclusiveAccess(instanceName))
+                    {
+                        // Replace a move in progress (its callback is ignored, see tuneDriveDone).
+                        TrcEvent event = new TrcEvent(instanceName + ".tuneDrive");
+                        tuneDriveEvent = event;
+                        event.setCallback(this::tuneDriveDone, event);
+                        robotBase.purePursuitDrive.start(
+                            instanceName, event, 0.0, false, robotInfo.baseParams.profiledMaxDriveVelocity,
+                            robotInfo.baseParams.profiledMaxDriveAcceleration,
+                            robotInfo.baseParams.profiledMaxDriveDeceleration, null, targetPose);
+                        robot.globalTracer.traceInfo(
+                            instanceName, "Tune %s: action=%s, goal=%.1f, targetPose=%s",
+                            tuneItemName, action, tuneGoal, targetPose);
+                    }
+                    else
+                    {
+                        robot.globalTracer.traceWarn(
+                            instanceName, "Tune %s: drive base is owned by someone else, not moving.", tuneItemName);
+                    }
                 }
             }
         }
@@ -620,6 +659,92 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 canceled? "canceled": "done", robotBase.driveBase.getFieldPosition());
         }
     }   //tuneDriveDone
+
+    /**
+     * This method starts the drive characterization with the Dashboard DriveCharacterization parameters. A task on
+     * the main robot thread runs it until it finishes or is stopped. It needs the wheel position scale unless drive
+     * velocity control has already scaled the drive motors to inches.
+     */
+    private void startCharacterization()
+    {
+        TrcDriveBase.DriveVelocityParams velParams = robotBase.driveBase.getDriveVelocityParams();
+        boolean motorsScaled = velParams != null && velParams.wheelPosScale != null;
+
+        if (isCharacterizationActive())
+        {
+            robot.globalTracer.traceInfo(instanceName, "Tune %s: already running.", TUNE_CHARACTERIZE_NAME);
+        }
+        else if (!motorsScaled && Dashboard.DriveCharacterization.wheelPosScale <= 0.0)
+        {
+            robot.globalTracer.traceWarn(
+                instanceName, "Tune %s: set Dashboard DriveCharacterization.wheelPosScale first.",
+                TUNE_CHARACTERIZE_NAME);
+        }
+        else
+        {
+            CmdDriveCharacterization.Params params =
+                new CmdDriveCharacterization.Params(Dashboard.DriveCharacterization.testDistance)
+                    .setMinBatteryVoltage(Dashboard.DriveCharacterization.minBatteryVoltage);
+
+            if (!motorsScaled)
+            {
+                params.setWheelPosScale(Dashboard.DriveCharacterization.wheelPosScale);
+            }
+            characterization = new CmdDriveCharacterization(robotBase.driveBase, params);
+            characterization.start();
+            if (characterizationTaskObj == null)
+            {
+                characterizationTaskObj = TrcTaskMgr.createTask(
+                    instanceName + ".characterizationTask", this::characterizationTask);
+            }
+            characterizationTaskObj.registerTask(TrcTaskMgr.TaskType.POST_PERIODIC_TASK);
+            robot.globalTracer.traceInfo(instanceName, "Tune %s: started.", TUNE_CHARACTERIZE_NAME);
+        }
+    }   //startCharacterization
+
+    /**
+     * This method stops the drive characterization if it is running.
+     */
+    private void stopCharacterization()
+    {
+        if (isCharacterizationActive())
+        {
+            characterization.cancel();
+            robot.globalTracer.traceInfo(instanceName, "Tune %s: stopped.", TUNE_CHARACTERIZE_NAME);
+        }
+
+        if (characterizationTaskObj != null)
+        {
+            characterizationTaskObj.unregisterTask();
+        }
+    }   //stopCharacterization
+
+    /**
+     * This method checks if the drive characterization is running.
+     *
+     * @return true if the drive characterization is running, false otherwise.
+     */
+    public boolean isCharacterizationActive()
+    {
+        return characterization != null && characterization.isActive();
+    }   //isCharacterizationActive
+
+    /**
+     * This method runs the drive characterization periodically on the main robot thread until it is done.
+     *
+     * @param taskType specifies the type of task being run.
+     * @param runMode specifies the competition mode that is running.
+     * @param slowPeriodicLoop specifies true if it is running the slow periodic loop on the main robot thread,
+     *        false otherwise.
+     */
+    private void characterizationTask(
+        TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
+    {
+        if (characterization.cmdPeriodic(TrcTimer.getModeElapsedTime()))
+        {
+            characterizationTaskObj.unregisterTask();
+        }
+    }   //characterizationTask
 
     /**
      * This method publishes the NetworkTable entries for the subsystem to the Dashboard.
@@ -727,6 +852,19 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
         // Tune status and graph: position from the tune origin along the tuned axis (graph needs fast updates).
         String tuneItemName = getTuneItemName();
+        if (slowLoop && tuneItemName != null && tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
+        {
+            if (characterization != null)
+            {
+                lineNum = characterization.displayStatus(lineNum);
+            }
+            else
+            {
+                dashboard.displayPrintf(
+                    lineNum++, "DriveChar: press Start to run (wheelPosScale=%f).",
+                    Dashboard.DriveCharacterization.wheelPosScale);
+            }
+        }
         TrcPidController tunePidCtrl = tuneItemName != null? getTunePidCtrl(tuneItemName): null;
         if (tunePidCtrl != null && tuneOrigin != null)
         {
@@ -758,27 +896,38 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     @Override
     public void updateParamsToDashboard(String tuneItemName)
     {
-        TrcPidController pidCtrl = getTunePidCtrl(tuneItemName);
-
-        if (pidCtrl != null)
+        if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
         {
-            boolean isTurn = tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME);
-
-            Dashboard.TuneSubsystem.pidCoeffs.setAs(pidCtrl.getPidCoefficients());
-            Dashboard.TuneSubsystem.pidTolerance =
-                isTurn? robotInfo.baseParams.turnPidTolerance: robotInfo.baseParams.drivePidTolerance;
-            Dashboard.TuneSubsystem.target = isTurn? DEF_TUNE_TURN_TARGET: DEF_TUNE_DRIVE_TARGET;
-            // Tune targets are positions from where the robot is now.
-            tuneOrigin = robotBase.driveBase.getFieldPosition();
-            tuneGoal = 0.0;
-            dashboard.putNumber(Dashboard.INPUT_RANGE_LOW, 0.0);
-            dashboard.putNumber(Dashboard.TUNE_TARGET, tuneGoal);
-            dashboard.putNumber(Dashboard.TUNE_INPUT, 0.0);
-            dashboard.updateFtcDashboardConfig();
+            // Its parameters are the Dashboard DriveCharacterization values, read when Start runs it.
             robot.globalTracer.traceInfo(
-                instanceName, "%s: pidCoeffs=%s, pidTolerance=%.1f, target=%.1f, tuneOrigin=%s",
-                tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.pidTolerance,
-                Dashboard.TuneSubsystem.target, tuneOrigin);
+                instanceName, "%s: testDistance=%.1f, wheelPosScale=%f, minBatteryVoltage=%.1f",
+                tuneItemName, Dashboard.DriveCharacterization.testDistance,
+                Dashboard.DriveCharacterization.wheelPosScale, Dashboard.DriveCharacterization.minBatteryVoltage);
+        }
+        else
+        {
+            TrcPidController pidCtrl = getTunePidCtrl(tuneItemName);
+
+            if (pidCtrl != null)
+            {
+                boolean isTurn = tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME);
+
+                Dashboard.TuneSubsystem.pidCoeffs.setAs(pidCtrl.getPidCoefficients());
+                Dashboard.TuneSubsystem.pidTolerance =
+                    isTurn? robotInfo.baseParams.turnPidTolerance: robotInfo.baseParams.drivePidTolerance;
+                Dashboard.TuneSubsystem.target = isTurn? DEF_TUNE_TURN_TARGET: DEF_TUNE_DRIVE_TARGET;
+                // Tune targets are positions from where the robot is now.
+                tuneOrigin = robotBase.driveBase.getFieldPosition();
+                tuneGoal = 0.0;
+                dashboard.putNumber(Dashboard.INPUT_RANGE_LOW, 0.0);
+                dashboard.putNumber(Dashboard.TUNE_TARGET, tuneGoal);
+                dashboard.putNumber(Dashboard.TUNE_INPUT, 0.0);
+                dashboard.updateFtcDashboardConfig();
+                robot.globalTracer.traceInfo(
+                    instanceName, "%s: pidCoeffs=%s, pidTolerance=%.1f, target=%.1f, tuneOrigin=%s",
+                    tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.pidTolerance,
+                    Dashboard.TuneSubsystem.target, tuneOrigin);
+            }
         }
     }   //updateParamsToDashboard
 
