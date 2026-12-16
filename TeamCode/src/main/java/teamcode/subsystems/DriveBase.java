@@ -25,6 +25,8 @@ package teamcode.subsystems;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 
+import java.util.Locale;
+
 import ftclib.drivebase.FtcDifferentialBase;
 import ftclib.drivebase.FtcMecanumBase;
 import ftclib.drivebase.FtcRobotBase;
@@ -78,6 +80,11 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     // Tune item that runs the drive characterization (CmdDriveCharacterization) with the Dashboard
     // DriveCharacterization parameters: Start runs it, Back stops it. The robot drives by itself.
     public static final String TUNE_CHARACTERIZE_NAME = SUBSYSTEM_NAME + ".Characterize";
+    // Drive characterization layout in the Dashboard test area: clearance kept around the robot's corners when it
+    // turns in place, room kept in front of the robot for coasting at the end of a run, and the shortest useful run.
+    private static final double CHAR_TURN_MARGIN = 2.0;                 //in inches
+    private static final double CHAR_COAST_MARGIN = 6.0;                //in inches
+    private static final double CHAR_MIN_TEST_DISTANCE = 24.0;          //in inches
     // Corner relocalization (RelocalizeToCorner, a manual override when vision can't localize): the robot is pushed
     // square into a field corner, facing any of the four directions; the corner and the direction are worked out from
     // the current odometry pose.
@@ -300,6 +307,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     private double tuneGoal = 0.0;
     private TrcEvent tuneDriveEvent = null;
     private CmdDriveCharacterization characterization = null;
+    // Drive characterization layout computed from the Dashboard test area (see updateCharacterizationLayout).
+    private double charStartOffset = 0.0;
+    private double charTestDistance = 0.0;
     private TrcTaskMgr.TaskObject characterizationTaskObj = null;
 
     /**
@@ -745,6 +755,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     {
         TrcDriveBase.DriveVelocityParams velParams = robotBase.driveBase.getDriveVelocityParams();
         boolean motorsScaled = velParams != null && velParams.wheelPosScale != null;
+        String layoutError = updateCharacterizationLayout();
 
         if (isCharacterizationActive())
         {
@@ -756,10 +767,15 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 instanceName, "Tune %s: set Dashboard DriveCharacterization.wheelPosScale first.",
                 TUNE_CHARACTERIZE_NAME);
         }
+        else if (layoutError != null)
+        {
+            robot.globalTracer.traceWarn(instanceName, "Tune %s: %s.", TUNE_CHARACTERIZE_NAME, layoutError);
+        }
         else
         {
             CmdDriveCharacterization.Params params =
-                new CmdDriveCharacterization.Params(Dashboard.DriveCharacterization.testDistance)
+                new CmdDriveCharacterization.Params(charTestDistance)
+                    .setStartOffset(charStartOffset)
                     .setMinBatteryVoltage(Dashboard.DriveCharacterization.minBatteryVoltage);
 
             if (!motorsScaled)
@@ -777,6 +793,53 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             robot.globalTracer.traceInfo(instanceName, "Tune %s: started.", TUNE_CHARACTERIZE_NAME);
         }
     }   //startCharacterization
+
+    /**
+     * This method works out the drive characterization layout from the Dashboard test area. The robot starts with
+     * its back against the end of the area, centered on the width, facing down the length. It first drives forward by
+     * the start offset, so its corners stay inside the area when it turns in place; every run then starts from there
+     * and may go the test distance without the robot's front (or side, when strafing) leaving the area, keeping room
+     * for coasting.
+     *
+     * @return null if the test area fits, otherwise the reason it doesn't.
+     */
+    private String updateCharacterizationLayout()
+    {
+        double areaLength = Dashboard.DriveCharacterization.testAreaLength;
+        double areaWidth = Dashboard.DriveCharacterization.testAreaWidth;
+        double halfLength = RobotParams.Robot.robotLength/2.0;
+        double halfWidth = RobotParams.Robot.robotWidth/2.0;
+        // Radius the robot's corners sweep when it turns in place.
+        double turnRadius = TrcUtil.magnitude(halfLength, halfWidth) + CHAR_TURN_MARGIN;
+        // Distance from the robot center to its leading edge during a run (its side leads when strafing).
+        double leadingEdge = Math.max(halfLength, halfWidth);
+        String error = null;
+
+        // The robot's back starts at the area end, so its center starts halfLength from it.
+        charStartOffset = turnRadius - halfLength;
+        charTestDistance = areaLength - (halfLength + charStartOffset) - leadingEdge - CHAR_COAST_MARGIN;
+        if (areaLength <= 0.0 || areaWidth <= 0.0)
+        {
+            error = "set Dashboard DriveCharacterization.testAreaLength and testAreaWidth (the clear area in inches)";
+        }
+        else if (areaLength < areaWidth)
+        {
+            error = "testAreaLength must be the longer side of the test area";
+        }
+        else if (areaWidth < 2.0*turnRadius)
+        {
+            error = String.format(
+                Locale.US, "testAreaWidth must be at least %.0f in for the robot to turn in place", 2.0*turnRadius);
+        }
+        else if (charTestDistance < CHAR_MIN_TEST_DISTANCE)
+        {
+            error = String.format(
+                Locale.US, "testAreaLength must be at least %.0f in",
+                areaLength - charTestDistance + CHAR_MIN_TEST_DISTANCE);
+        }
+
+        return error;
+    }   //updateCharacterizationLayout
 
     /**
      * This method stops the drive characterization if it is running.
@@ -936,9 +999,21 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             }
             else
             {
-                dashboard.displayPrintf(
-                    lineNum++, "DriveChar: press Start to run (wheelPosScale=%f).",
-                    Dashboard.DriveCharacterization.wheelPosScale);
+                String layoutError = updateCharacterizationLayout();
+
+                if (layoutError != null)
+                {
+                    dashboard.displayPrintf(lineNum++, "DriveChar: %s.", layoutError);
+                }
+                else
+                {
+                    dashboard.displayPrintf(
+                        lineNum++, "DriveChar: back against the area end, centered; Start drives %.1f in forward,",
+                        charStartOffset);
+                    dashboard.displayPrintf(
+                        lineNum++, "then runs %.0f in (wheelPosScale=%f).",
+                        charTestDistance, Dashboard.DriveCharacterization.wheelPosScale);
+                }
             }
         }
         TrcPidController tunePidCtrl = tuneItemName != null? getTunePidCtrl(tuneItemName): null;
@@ -976,9 +1051,10 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         {
             // Its parameters are the Dashboard DriveCharacterization values, read when Start runs it.
             robot.globalTracer.traceInfo(
-                instanceName, "%s: testDistance=%.1f, wheelPosScale=%f, minBatteryVoltage=%.1f",
-                tuneItemName, Dashboard.DriveCharacterization.testDistance,
-                Dashboard.DriveCharacterization.wheelPosScale, Dashboard.DriveCharacterization.minBatteryVoltage);
+                instanceName, "%s: testArea=%.1fx%.1f, wheelPosScale=%f, minBatteryVoltage=%.1f",
+                tuneItemName, Dashboard.DriveCharacterization.testAreaLength,
+                Dashboard.DriveCharacterization.testAreaWidth, Dashboard.DriveCharacterization.wheelPosScale,
+                Dashboard.DriveCharacterization.minBatteryVoltage);
         }
         else
         {

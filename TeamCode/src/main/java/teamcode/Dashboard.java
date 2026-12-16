@@ -82,7 +82,10 @@ public class Dashboard
     @Config
     public static class DriveCharacterization
     {
-        public static double testDistance = 120.0;          //in inches, the clear run available to the robot
+        // The clear test area: the robot starts with its back against one end (e.g. a wall), centered on the width,
+        // facing down the length. The length is the longer side.
+        public static double testAreaLength = 0.0;          //in inches
+        public static double testAreaWidth = 0.0;           //in inches
         public static double wheelPosScale = 0.0;           //in inches per encoder count, 0 if motors report inches
         public static double minBatteryVoltage = 12.0;      //in volts, resting voltage at which batteries are swapped
     }   //class DriveCharacterization
