@@ -37,6 +37,7 @@ import trclib.command.CmdPidDrive;
 import trclib.command.CmdPurePursuitDrive;
 import trclib.command.CmdTimedDrive;
 import trclib.pathdrive.TrcPose2D;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcRobot;
 import trclib.timer.TrcTimer;
@@ -255,7 +256,7 @@ public class FtcAuto extends FtcOpMode
     //
     public static final AutoChoices autoChoices = new AutoChoices();
     private Robot robot;
-    private TrcRobot.RobotCommand autoCommand;
+    private TrcCommand autoCommand;
     private boolean autoInitPending = false;
 
     //
@@ -304,7 +305,8 @@ public class FtcAuto extends FtcOpMode
                 if (robot.robotBase != null && robot.robotBase.purePursuitDrive != null)
                 {
                     autoCommand = new CmdPurePursuitDrive(
-                        robot.robotBase.driveBase, robot.robotInfo.baseParams.xDrivePidCoeffs,
+                        moduleName + ".autoCommand", robot.robotBase.driveBase,
+                        robot.robotInfo.baseParams.xDrivePidCoeffs,
                         robot.robotInfo.baseParams.yDrivePidCoeffs, robot.robotInfo.baseParams.turnPidCoeffs,
                         robot.robotInfo.baseParams.pathVelPidCoeffs);
                 }
@@ -313,7 +315,8 @@ public class FtcAuto extends FtcOpMode
             case PidDrive:
                 if (robot.robotBase != null && robot.robotBase.pidDrive != null)
                 {
-                    autoCommand = new CmdPidDrive(robot.robotBase.driveBase, robot.robotBase.pidDrive);
+                    autoCommand = new CmdPidDrive(
+                        moduleName + ".autoCommand", robot.robotBase.driveBase, robot.robotBase.pidDrive);
                 }
                 break;
 
@@ -322,7 +325,8 @@ public class FtcAuto extends FtcOpMode
                 {
                     // TimedDrive only goes in the Y direction. Set up the robot to aim where you want to go.
                     autoCommand = new CmdTimedDrive(
-                        robot.robotBase.driveBase, autoChoices.startDelay, autoChoices.timedDriveTime, 0.0,
+                        moduleName + ".autoCommand", robot.robotBase.driveBase, autoChoices.startDelay,
+                        autoChoices.timedDriveTime, 0.0,
                         autoChoices.timedDrivePower, 0.0);
                 }
                 break;
@@ -414,7 +418,7 @@ public class FtcAuto extends FtcOpMode
         {
             if (autoChoices.strategy == AutoStrategy.PurePursuitDrive)
             {
-                ((CmdPurePursuitDrive) autoCommand).startPath(
+                ((CmdPurePursuitDrive) autoCommand).setPath(
                     0.0, false,
                     robot.robotInfo.baseParams.profiledMaxDriveVelocity,
                     robot.robotInfo.baseParams.profiledMaxDriveAcceleration,
@@ -424,7 +428,7 @@ public class FtcAuto extends FtcOpMode
             }
             else if (autoChoices.strategy == AutoStrategy.PidDrive)
             {
-                ((CmdPidDrive) autoCommand).startPath(
+                ((CmdPidDrive) autoCommand).setPath(
                     autoChoices.startDelay, autoChoices.drivePower, autoChoices.turnPower, null,
                     new TrcPose2D(
                         autoChoices.xDriveDistance*12.0,
@@ -480,13 +484,7 @@ public class FtcAuto extends FtcOpMode
     @Override
     public void periodic(double elapsedTime, boolean slowPeriodicLoop)
     {
+        // The autonomous command runs itself once started (TrcCommand).
         robot.periodic(elapsedTime, slowPeriodicLoop);
-        if (autoCommand != null)
-        {
-            //
-            // Run the autonomous command.
-            //
-            autoCommand.cmdPeriodic(elapsedTime);
-        }
     }   //periodic
 }   //class FtcAuto

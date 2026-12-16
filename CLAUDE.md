@@ -91,6 +91,7 @@ trclib, ftclib and frclib are our Robotics Framework Libraries, so reviews and a
 - `@param name specifies ...` (not "the ..."), `@return ...`; wrap at ~120 columns, with continuation lines aligned under the text.
 - Missing Javadoc on a public/protected method is a review finding. Measured gaps: frclib ~2%, trclib ~5%, teamcode ~7%, ftclib ~20% of public methods, but nearly all of ftclib's gap is third-party code (see below). Real gaps worth flagging in trclib are concentrated in `TrcOpenCvColorBlobPipeline` and `TrcAddressableLED`.
 - Units are stated in the Javadoc text, not the names: seconds for time and timeouts, degrees for angles (radians only where a math API needs them), inches for distances (mm only for specific sensors). Review for unit mismatches against this.
+- Don't write "student" in comments or Javadoc. Describe who does something by role or not at all (e.g. "so only the area has to be measured", "the driver", "the caller").
 
 **Patterns to follow**
 - Builder-style `Params` objects with chained setters for subsystem/hardware configuration (e.g., `new FtcRollerIntake.Params().setPrimaryMotor(...).setPowerLevels(...)`).

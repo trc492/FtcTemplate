@@ -25,8 +25,6 @@ package teamcode.subsystems;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 
-import java.util.Locale;
-
 import ftclib.drivebase.FtcDifferentialBase;
 import ftclib.drivebase.FtcMecanumBase;
 import ftclib.drivebase.FtcRobotBase;
@@ -46,14 +44,14 @@ import trclib.controller.TrcPidController;
 import trclib.dataprocessor.TrcUtil;
 import trclib.drivebase.TrcDriveBase;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
+import trclib.drivebase.TrcMecanumDrive;
 import trclib.drivebase.TrcSwerveDrive;
+import trclib.drivebase.TrcSwerveSteerTuner;
+import trclib.drivebase.TrcTestArea;
 import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcEvent;
-import trclib.robotcore.TrcRobot;
-import trclib.robotcore.TrcTaskMgr;
 import trclib.subsystem.TrcSubsystem;
-import trclib.timer.TrcTimer;
 
 /**
  * This class creates the appropriate Robot Drive Base according to the specified robot type.
@@ -80,11 +78,14 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     // Tune item that runs the drive characterization (CmdDriveCharacterization) with the Dashboard
     // DriveCharacterization parameters: Start runs it, Back stops it. The robot drives by itself.
     public static final String TUNE_CHARACTERIZE_NAME = SUBSYSTEM_NAME + ".Characterize";
-    // Drive characterization layout in the Dashboard test area: clearance kept around the robot's corners when it
-    // turns in place, room kept in front of the robot for coasting at the end of a run, and the shortest useful run.
-    private static final double CHAR_TURN_MARGIN = 2.0;                 //in inches
-    private static final double CHAR_COAST_MARGIN = 6.0;                //in inches
-    private static final double CHAR_MIN_TEST_DISTANCE = 24.0;          //in inches
+    // Swerve only. DriveBase.SteerZero: steer zero calibration (AltFunc+Start frees the wheels to point them straight
+    // forward by hand, Start samples the steer encoders, saves the zeros and applies them, Back cancels).
+    // DriveBase.SteerManualTunePid: steer motor PID fine tuning under rolling load (TrcSwerveSteerTuner). Start: the
+    // robot rolls back and forth in the Dashboard test area while its travel direction sweeps; Start again applies
+    // edited Dashboard values while it runs; Back stops and writes the final coefficients to the trace log.
+    public static final String TUNE_STEER_ZERO_NAME = SUBSYSTEM_NAME + ".SteerZero";
+    public static final String TUNE_STEER_MANUAL_PID_NAME = SUBSYSTEM_NAME + ".SteerManualTunePid";
+    private static final double STEER_ZERO_SAMPLE_TIME = 1.0;           //in seconds
     // Corner relocalization (RelocalizeToCorner, a manual override when vision can't localize): the robot is pushed
     // square into a field corner, facing any of the four directions; the corner and the direction are worked out from
     // the current odometry pose.
@@ -306,11 +307,14 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     // Position from the tune origin the robot is driving to: the Dashboard target or 0 (back to the origin).
     private double tuneGoal = 0.0;
     private TrcEvent tuneDriveEvent = null;
-    private CmdDriveCharacterization characterization = null;
-    // Drive characterization layout computed from the Dashboard test area (see updateCharacterizationLayout).
-    private double charStartOffset = 0.0;
-    private double charTestDistance = 0.0;
-    private TrcTaskMgr.TaskObject characterizationTaskObj = null;
+    // Created once at init (null without a drive base); each Start sets its parameters. Started at least once, so
+    // the dashboard shows its status and results instead of the setup instructions.
+    private final CmdDriveCharacterization characterization;
+    private boolean characterizationStarted = false;
+    // Steer zero calibration: wheels freed for pointing forward by hand (FtcSwerveBase does the sampling).
+    private boolean steerZeroAligning = false;
+    // Steer PID tuning under rolling load (created on first use).
+    private TrcSwerveSteerTuner steerTuner = null;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -359,6 +363,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 robotInfo.imuName, robotInfo.hubLogoDirection, robotInfo.hubUsbDirection,
                 RobotParams.Preferences.correctPinpointHeading);
         }
+
+        characterization = robotBase != null?
+            new CmdDriveCharacterization(instanceName + ".characterization", robotBase.driveBase): null;
     }   //DriveBase
 
     /**
@@ -419,6 +426,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         if (robotBase != null)
         {
             stopCharacterization();
+            stopSteerTuning();
             // A tune move owns the drive base: only its owner can cancel it (its callback then releases the drive
             // base). Canceling with a null owner is ignored while the drive base is owned.
             robotBase.cancel(tuneDriveEvent != null? instanceName: null);
@@ -459,8 +467,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     {
         double driveScale, turnScale;
 
-        // The drive characterization drives the robot by itself.
-        if (isCharacterizationActive())
+        // The drive characterization drives the robot by itself, and the steer tune items control the steering.
+        if (isCharacterizationActive() || steerZeroAligning || isSteerZeroSampling() ||
+            steerTuner != null && steerTuner.isActive())
         {
             return;
         }
@@ -638,7 +647,32 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     {
         if (robotBase != null)
         {
-            if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
+            if (tuneItemName.equalsIgnoreCase(TUNE_STEER_ZERO_NAME))
+            {
+                // GoToTarget (Start) samples the steer encoders, Stop (Back) cancels, DpadUp/DpadDown do nothing.
+                if (action == TuneAction.GoToTarget)
+                {
+                    startSteerZeroSampling();
+                }
+                else if (action == TuneAction.Stop)
+                {
+                    stopSteerTuning();
+                }
+            }
+            else if (tuneItemName.equalsIgnoreCase(TUNE_STEER_MANUAL_PID_NAME))
+            {
+                // GoToTarget (Start) starts the rolling sweep, or while it runs, just applies the Dashboard values
+                // (TrcSubsystem applied them before this call). Stop (Back) stops it. DpadUp/DpadDown do nothing.
+                if (action == TuneAction.GoToTarget)
+                {
+                    startSteerPidTuning();
+                }
+                else if (action == TuneAction.Stop)
+                {
+                    stopSteerTuning();
+                }
+            }
+            else if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
             {
                 // GoToTarget (Start) runs the characterization, Stop (Back) stops it, DpadUp/DpadDown do nothing.
                 if (action == TuneAction.GoToTarget)
@@ -747,15 +781,15 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     }   //tuneDriveDone
 
     /**
-     * This method starts the drive characterization with the Dashboard DriveCharacterization parameters. A task on
-     * the main robot thread runs it until it finishes or is stopped. It needs the wheel position scale unless drive
-     * velocity control has already scaled the drive motors to inches.
+     * This method starts the drive characterization with the Dashboard DriveCharacterization parameters. Once
+     * started, the command runs itself on the main robot thread (TrcCommand) until it finishes or is stopped. It needs
+     * the wheel position scale unless drive velocity control has already scaled the drive motors to inches.
      */
     private void startCharacterization()
     {
         TrcDriveBase.DriveVelocityParams velParams = robotBase.driveBase.getDriveVelocityParams();
         boolean motorsScaled = velParams != null && velParams.wheelPosScale != null;
-        String layoutError = updateCharacterizationLayout();
+        TrcTestArea testArea = getTestArea(true, robotBase.driveBase instanceof TrcMecanumDrive);
 
         if (isCharacterizationActive())
         {
@@ -767,79 +801,42 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 instanceName, "Tune %s: set Dashboard DriveCharacterization.wheelPosScale first.",
                 TUNE_CHARACTERIZE_NAME);
         }
-        else if (layoutError != null)
+        else if (testArea.error != null)
         {
-            robot.globalTracer.traceWarn(instanceName, "Tune %s: %s.", TUNE_CHARACTERIZE_NAME, layoutError);
+            robot.globalTracer.traceWarn(instanceName, "Tune %s: %s.", TUNE_CHARACTERIZE_NAME, testArea.error);
         }
         else
         {
             CmdDriveCharacterization.Params params =
-                new CmdDriveCharacterization.Params(charTestDistance)
-                    .setStartOffset(charStartOffset)
+                new CmdDriveCharacterization.Params(testArea.runDistance)
+                    .setStartOffset(testArea.startOffset)
                     .setMinBatteryVoltage(Dashboard.DriveCharacterization.minBatteryVoltage);
 
             if (!motorsScaled)
             {
                 params.setWheelPosScale(Dashboard.DriveCharacterization.wheelPosScale);
             }
-            characterization = new CmdDriveCharacterization(robotBase.driveBase, params);
+            characterization.setParams(params);
+            // Once started, TrcCommand runs it (runCmdTask): nothing here drives it.
             characterization.start();
-            if (characterizationTaskObj == null)
-            {
-                characterizationTaskObj = TrcTaskMgr.createTask(
-                    instanceName + ".characterizationTask", this::characterizationTask);
-            }
-            characterizationTaskObj.registerTask(TrcTaskMgr.TaskType.POST_PERIODIC_TASK);
+            characterizationStarted = true;
             robot.globalTracer.traceInfo(instanceName, "Tune %s: started.", TUNE_CHARACTERIZE_NAME);
         }
     }   //startCharacterization
 
     /**
-     * This method works out the drive characterization layout from the Dashboard test area. The robot starts with
-     * its back against the end of the area, centered on the width, facing down the length. It first drives forward by
-     * the start offset, so its corners stay inside the area when it turns in place; every run then starts from there
-     * and may go the test distance without the robot's front (or side, when strafing) leaving the area, keeping room
-     * for coasting.
+     * This method returns the test area layout from the Dashboard DriveCharacterization test area and the robot size.
      *
-     * @return null if the test area fits, otherwise the reason it doesn't.
+     * @param turnsInPlace specifies true if the test turns the robot in place at the start position.
+     * @param strafes specifies true if the test also strafes.
+     * @return test area layout.
      */
-    private String updateCharacterizationLayout()
+    private TrcTestArea getTestArea(boolean turnsInPlace, boolean strafes)
     {
-        double areaLength = Dashboard.DriveCharacterization.testAreaLength;
-        double areaWidth = Dashboard.DriveCharacterization.testAreaWidth;
-        double halfLength = RobotParams.Robot.robotLength/2.0;
-        double halfWidth = RobotParams.Robot.robotWidth/2.0;
-        // Radius the robot's corners sweep when it turns in place.
-        double turnRadius = TrcUtil.magnitude(halfLength, halfWidth) + CHAR_TURN_MARGIN;
-        // Distance from the robot center to its leading edge during a run (its side leads when strafing).
-        double leadingEdge = Math.max(halfLength, halfWidth);
-        String error = null;
-
-        // The robot's back starts at the area end, so its center starts halfLength from it.
-        charStartOffset = turnRadius - halfLength;
-        charTestDistance = areaLength - (halfLength + charStartOffset) - leadingEdge - CHAR_COAST_MARGIN;
-        if (areaLength <= 0.0 || areaWidth <= 0.0)
-        {
-            error = "set Dashboard DriveCharacterization.testAreaLength and testAreaWidth (the clear area in inches)";
-        }
-        else if (areaLength < areaWidth)
-        {
-            error = "testAreaLength must be the longer side of the test area";
-        }
-        else if (areaWidth < 2.0*turnRadius)
-        {
-            error = String.format(
-                Locale.US, "testAreaWidth must be at least %.0f in for the robot to turn in place", 2.0*turnRadius);
-        }
-        else if (charTestDistance < CHAR_MIN_TEST_DISTANCE)
-        {
-            error = String.format(
-                Locale.US, "testAreaLength must be at least %.0f in",
-                areaLength - charTestDistance + CHAR_MIN_TEST_DISTANCE);
-        }
-
-        return error;
-    }   //updateCharacterizationLayout
+        return new TrcTestArea(
+            Dashboard.DriveCharacterization.testAreaLength, Dashboard.DriveCharacterization.testAreaWidth,
+            RobotParams.Robot.robotLength, RobotParams.Robot.robotWidth, turnsInPlace, strafes);
+    }   //getTestArea
 
     /**
      * This method stops the drive characterization if it is running.
@@ -850,11 +847,6 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         {
             characterization.cancel();
             robot.globalTracer.traceInfo(instanceName, "Tune %s: stopped.", TUNE_CHARACTERIZE_NAME);
-        }
-
-        if (characterizationTaskObj != null)
-        {
-            characterizationTaskObj.unregisterTask();
         }
     }   //stopCharacterization
 
@@ -869,21 +861,127 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     }   //isCharacterizationActive
 
     /**
-     * This method runs the drive characterization periodically on the main robot thread until it is done.
+     * This method returns the swerve drive base.
      *
-     * @param taskType specifies the type of task being run.
-     * @param runMode specifies the competition mode that is running.
-     * @param slowPeriodicLoop specifies true if it is running the slow periodic loop on the main robot thread,
-     *        false otherwise.
+     * @return swerve drive base, null if the drive base is not a swerve drive.
      */
-    private void characterizationTask(
-        TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
+    private FtcSwerveBase getSwerveBase()
     {
-        if (characterization.cmdPeriodic(TrcTimer.getModeElapsedTime()))
+        return robotBase instanceof FtcSwerveBase? (FtcSwerveBase) robotBase: null;
+    }   //getSwerveBase
+
+    /**
+     * This method frees the steer motors so the wheels can be turned by hand for the steer zero calibration.
+     */
+    private void startSteerZeroAligning()
+    {
+        FtcSwerveBase swerveBase = getSwerveBase();
+
+        if (swerveBase != null)
         {
-            characterizationTaskObj.unregisterTask();
+            stopSteerTuning();
+            for (TrcMotor motor: swerveBase.steerMotors)
+            {
+                motor.cancel();
+            }
+            steerZeroAligning = true;
+            robot.globalTracer.traceInfo(
+                instanceName, "Tune %s: point all wheels straight forward by hand, then press Start.",
+                TUNE_STEER_ZERO_NAME);
         }
-    }   //characterizationTask
+    }   //startSteerZeroAligning
+
+    /**
+     * This method starts sampling the steer encoders for the steer zero calibration. FtcSwerveBase samples them for
+     * STEER_ZERO_SAMPLE_TIME, then saves and applies the zeros.
+     */
+    private void startSteerZeroSampling()
+    {
+        FtcSwerveBase swerveBase = getSwerveBase();
+
+        if (swerveBase != null && !swerveBase.isSteeringCalibrationActive())
+        {
+            if (!steerZeroAligning)
+            {
+                // Start without AltFunc+Start first: the wheels are where the steer motors held them.
+                startSteerZeroAligning();
+            }
+            swerveBase.startSteeringCalibration(STEER_ZERO_SAMPLE_TIME);
+            // The steer motors stay free while FtcSwerveBase samples (isSteerZeroSampling blocks driving).
+            steerZeroAligning = false;
+        }
+    }   //startSteerZeroSampling
+
+    /**
+     * This method checks if the steer zero calibration is sampling the steer encoders.
+     *
+     * @return true if sampling, false otherwise.
+     */
+    private boolean isSteerZeroSampling()
+    {
+        FtcSwerveBase swerveBase = getSwerveBase();
+
+        return swerveBase != null && swerveBase.isSteeringCalibrationActive();
+    }   //isSteerZeroSampling
+
+    /**
+     * This method starts the steer PID tuning run in the Dashboard test area. If it is already running, it only traces
+     * the Dashboard values that were just applied.
+     */
+    private void startSteerPidTuning()
+    {
+        FtcSwerveBase swerveBase = getSwerveBase();
+
+        if (swerveBase != null && !swerveBase.isSteeringCalibrationActive())
+        {
+            TrcTestArea testArea = getTestArea(false, false);
+
+            if (steerTuner == null)
+            {
+                steerTuner = new TrcSwerveSteerTuner(
+                    instanceName + ".steerTuner", robotBase.driveBase, swerveBase.steerMotors);
+            }
+
+            if (steerTuner.isActive())
+            {
+                robot.globalTracer.traceInfo(
+                    instanceName, "Tune %s: applied %s", TUNE_STEER_MANUAL_PID_NAME, Dashboard.TuneSubsystem.pidCoeffs);
+            }
+            else if (testArea.error != null)
+            {
+                robot.globalTracer.traceWarn(instanceName, "Tune %s: %s.", TUNE_STEER_MANUAL_PID_NAME, testArea.error);
+            }
+            else
+            {
+                steerZeroAligning = false;
+                steerTuner.start(testArea);
+            }
+        }
+    }   //startSteerPidTuning
+
+    /**
+     * This method stops the steer tune items: it cancels a steer zero calibration without saving, and stops the steer
+     * PID tuning run (which writes the final coefficients to the trace log).
+     */
+    private void stopSteerTuning()
+    {
+        FtcSwerveBase swerveBase = getSwerveBase();
+
+        if (swerveBase != null)
+        {
+            if (swerveBase.isSteeringCalibrationActive())
+            {
+                swerveBase.cancelSteeringCalibration();
+                robot.globalTracer.traceInfo(instanceName, "Tune %s: canceled.", TUNE_STEER_ZERO_NAME);
+            }
+            steerZeroAligning = false;
+
+            if (steerTuner != null)
+            {
+                steerTuner.stop();
+            }
+        }
+    }   //stopSteerTuning
 
     /**
      * This method publishes the NetworkTable entries for the subsystem to the Dashboard.
@@ -991,28 +1089,66 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
         // Tune status and graph: position from the tune origin along the tuned axis (graph needs fast updates).
         String tuneItemName = getTuneItemName();
+        FtcSwerveBase swerveBase = getSwerveBase();
+        if (swerveBase != null && tuneItemName != null && tuneItemName.equalsIgnoreCase(TUNE_STEER_ZERO_NAME) &&
+            slowLoop)
+        {
+            if (swerveBase.isSteeringCalibrationActive())
+            {
+                lineNum = swerveBase.displaySteerZeroCalibration(lineNum);
+            }
+            else
+            {
+                dashboard.displayPrintf(
+                    lineNum++, "SteerZero: %s",
+                    steerZeroAligning? "point all wheels straight forward by hand, then press Start.":
+                        "AltFunc+Start frees the wheels for pointing them forward.");
+            }
+        }
+        else if (swerveBase != null && tuneItemName != null &&
+                 tuneItemName.equalsIgnoreCase(TUNE_STEER_MANUAL_PID_NAME))
+        {
+            if (steerTuner != null && steerTuner.isActive())
+            {
+                if (slowLoop)
+                {
+                    lineNum = steerTuner.displayStatus(lineNum);
+                }
+                dashboard.putNumber(Dashboard.INPUT_RANGE_LOW, -90.0);
+                dashboard.putNumber(Dashboard.TUNE_TARGET, steerTuner.getWorstTarget());
+                dashboard.putNumber(Dashboard.TUNE_INPUT, steerTuner.getWorstTarget() + steerTuner.getWorstError());
+            }
+            else if (slowLoop)
+            {
+                TrcTestArea testArea = getTestArea(false, false);
+                dashboard.displayPrintf(
+                    lineNum++, "SteerTune: %s",
+                    testArea.error != null? testArea.error + ".":
+                        "back against the area end, centered; Start rolls it back and forth, sweeping steering.");
+            }
+        }
         if (slowLoop && tuneItemName != null && tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
         {
-            if (characterization != null)
+            if (characterizationStarted)
             {
                 lineNum = characterization.displayStatus(lineNum);
             }
             else
             {
-                String layoutError = updateCharacterizationLayout();
+                TrcTestArea testArea = getTestArea(true, robotBase.driveBase instanceof TrcMecanumDrive);
 
-                if (layoutError != null)
+                if (testArea.error != null)
                 {
-                    dashboard.displayPrintf(lineNum++, "DriveChar: %s.", layoutError);
+                    dashboard.displayPrintf(lineNum++, "DriveChar: %s.", testArea.error);
                 }
                 else
                 {
                     dashboard.displayPrintf(
                         lineNum++, "DriveChar: back against the area end, centered; Start drives %.1f in forward,",
-                        charStartOffset);
+                        testArea.startOffset);
                     dashboard.displayPrintf(
                         lineNum++, "then runs %.0f in (wheelPosScale=%f).",
-                        charTestDistance, Dashboard.DriveCharacterization.wheelPosScale);
+                        testArea.runDistance, Dashboard.DriveCharacterization.wheelPosScale);
                 }
             }
         }
@@ -1047,7 +1183,25 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     @Override
     public void updateParamsToDashboard(String tuneItemName)
     {
-        if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
+        FtcSwerveBase swerveBase = getSwerveBase();
+
+        if (swerveBase != null && tuneItemName.equalsIgnoreCase(TUNE_STEER_ZERO_NAME))
+        {
+            startSteerZeroAligning();
+        }
+        else if (swerveBase != null && tuneItemName.equalsIgnoreCase(TUNE_STEER_MANUAL_PID_NAME))
+        {
+            TrcMotor.PidParams steerParams = swerveBase.swerveInfo.swerveParams.steerMotorPidParams;
+
+            Dashboard.TuneSubsystem.pidCoeffs.setAs(steerParams.pidCoeffs);
+            Dashboard.TuneSubsystem.pidTolerance = steerParams.pidTolerance;
+            Dashboard.TuneSubsystem.useSoftwarePid = steerParams.useSoftwarePid;
+            dashboard.updateFtcDashboardConfig();
+            robot.globalTracer.traceInfo(
+                instanceName, "%s: pidCoeffs=%s, pidTolerance=%.1f",
+                tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.pidTolerance);
+        }
+        else if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
         {
             // Its parameters are the Dashboard DriveCharacterization values, read when Start runs it.
             robot.globalTracer.traceInfo(
@@ -1093,8 +1247,28 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     public void updateParamsFromDashboard(String tuneItemName)
     {
         TrcPidController pidCtrl = getTunePidCtrl(tuneItemName);
+        FtcSwerveBase swerveBase = getSwerveBase();
 
-        if (pidCtrl != null)
+        if (swerveBase != null && tuneItemName.equalsIgnoreCase(TUNE_STEER_MANUAL_PID_NAME))
+        {
+            // A copy of the Dashboard coefficients, so the steer motors don't share the Dashboard object. The
+            // feedforward and software PID setting stay as configured.
+            TrcMotor.PidParams steerParams = swerveBase.swerveInfo.swerveParams.steerMotorPidParams;
+            TrcPidController.PidCoefficients dashCoeffs = Dashboard.TuneSubsystem.pidCoeffs;
+            TrcMotor.PidParams pidParams = new TrcMotor.PidParams()
+                .setPidCoefficients(
+                    new TrcPidController.PidCoefficients(
+                        dashCoeffs.kP, dashCoeffs.kI, dashCoeffs.kD, dashCoeffs.kF, dashCoeffs.iZone))
+                .setFFCoefficients(steerParams.ffCoeffs)
+                .setPidControlParams(Dashboard.TuneSubsystem.pidTolerance, steerParams.useSoftwarePid);
+
+            for (TrcMotor motor: swerveBase.steerMotors)
+            {
+                motor.setPositionPidParameters(pidParams, null);
+            }
+            robot.globalTracer.traceInfo(instanceName, "Tune %s: pidParams=%s", tuneItemName, pidParams);
+        }
+        else if (pidCtrl != null)
         {
             // Copy the values into the controller's own coefficients (setPidCoefficients would share the Dashboard
             // object with the controller).

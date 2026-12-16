@@ -28,7 +28,6 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 
-import ftclib.drivebase.FtcSwerveBase;
 import ftclib.driverio.FtcChoiceMenu;
 import ftclib.driverio.FtcDashboard;
 import ftclib.driverio.FtcGamepad;
@@ -41,6 +40,7 @@ import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdTimedDrive;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcElapsedTimer;
@@ -66,8 +66,7 @@ public class FtcTest extends FtcTeleOp
         XTimedDrive,
         YTimedDrive,
         TuneSubsystem,
-        VisionTest,
-        SwerveCalibration
+        VisionTest
     }   //enum Test
 
     /**
@@ -107,7 +106,6 @@ public class FtcTest extends FtcTeleOp
             testMenu.addChoice("Y Timed drive", Test.YTimedDrive, false, timedDrivePowerMenu);
             testMenu.addChoice("Tune Subsystem", Test.TuneSubsystem, false);
             testMenu.addChoice("Vision test", Test.VisionTest, false);
-            testMenu.addChoice("Calibrate Swerve Steering", Test.SwerveCalibration, false);
             //
             // Link Value Menus to their children.
             //
@@ -155,7 +153,7 @@ public class FtcTest extends FtcTeleOp
     private static final TestChoices testChoices = new TestChoices();
     private static final TrcElapsedTimer loopPerfTimer =
         RobotParams.Preferences.useLoopPerformanceMonitor? new TrcElapsedTimer("loopPerfMonitor", 2.0): null;
-    private TrcRobot.RobotCommand testCommand = null;
+    private TrcCommand testCommand = null;
     // Vision.
     private boolean runVisionTest = true;
 
@@ -204,7 +202,7 @@ public class FtcTest extends FtcTeleOp
                 {
                     // Drive the robot with the gamepad: it measures max velocity, acceleration, deceleration and
                     // turn rate.
-                    testCommand = new CmdDriveSpeedTest(robot.robotBase.driveBase);
+                    testCommand = new CmdDriveSpeedTest(moduleName + ".testCommand", robot.robotBase.driveBase);
                     testCommand.start();
                 }
                 break;
@@ -213,7 +211,7 @@ public class FtcTest extends FtcTeleOp
                 if (robot.robotBase != null)
                 {
                     testCommand = new CmdDriveMotorsTest(
-                        robot.robotBase.driveBase, robot.robotBase.driveMotors, 5.0, 0.5);
+                        moduleName + ".testCommand", robot.robotBase.driveBase, robot.robotBase.driveMotors, 5.0, 0.5);
                     testCommand.start();
                 }
                 break;
@@ -236,7 +234,8 @@ public class FtcTest extends FtcTeleOp
                     }
                     robot.robotBase.driveBase.resetOdometry();
                     testCommand = new CmdTimedDrive(
-                        robot.robotBase.driveBase, 0.0, testChoices.timedDriveTime, xPower, yPower, 0.0);
+                        moduleName + ".testCommand", robot.robotBase.driveBase, 0.0, testChoices.timedDriveTime,
+                        xPower, yPower, 0.0);
                     testCommand.start();
                 }
                 break;
@@ -256,15 +255,6 @@ public class FtcTest extends FtcTeleOp
                     robot.vision.setCameraStreamEnabled(true);
                 }
                 break;
-
-            case SwerveCalibration:
-                if (robot.robotBase != null && robot.robotBase instanceof FtcSwerveBase)
-                {
-                    robot.globalTracer.traceInfo(moduleName, "Start Swerve Calibration.");
-                    setControlsEnabled(false);
-                    ((FtcSwerveBase) robot.robotBase).startSteeringCalibration();
-                }
-                break;
         }
     }   //startMode
 
@@ -277,13 +267,6 @@ public class FtcTest extends FtcTeleOp
     @Override
     public void stopMode(TrcRobot.RunMode prevMode, TrcRobot.RunMode nextMode)
     {
-        if (testChoices.test == Test.SwerveCalibration && robot.robotBase != null &&
-            robot.robotBase instanceof FtcSwerveBase)
-        {
-            robot.globalTracer.traceInfo(moduleName, "Stop Swerve Calibration.");
-            ((FtcSwerveBase) robot.robotBase).stopSteeringCalibration();
-        }
-
         if (testCommand != null)
         {
             testCommand.cancel();
@@ -305,13 +288,7 @@ public class FtcTest extends FtcTeleOp
     public void periodic(double elapsedTime, boolean slowPeriodicLoop)
     {
         int lineNum = 1;
-        //
-        // Run the testCommand if any.
-        //
-        if (testCommand != null)
-        {
-            testCommand.cmdPeriodic(elapsedTime);
-        }
+        // The testCommand, if any, runs itself once started (TrcCommand).
         //
         // Display test status.
         //
@@ -367,15 +344,6 @@ public class FtcTest extends FtcTeleOp
                         robot.dashboard.displayPrintf(
                             lineNum++, "GameElement: %s", gameElement != null? gameElement: "Not found.");
                     }
-                }
-                break;
-
-            case SwerveCalibration:
-                if (robot.robotBase != null && robot.robotBase instanceof FtcSwerveBase && slowPeriodicLoop)
-                {
-                    FtcSwerveBase swerveBase = (FtcSwerveBase) robot.robotBase;
-                    swerveBase.runSteeringCalibration();
-                    swerveBase.displaySteerZeroCalibration(lineNum);
                 }
                 break;
 
