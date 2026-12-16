@@ -34,10 +34,14 @@ public class RumbleIndicator
     public static final String ENDGAME_THRESHOLD = "EndGameThreshold";
     public static final FtcGamepadRumble.RumblePattern endGameRumble =
         new FtcGamepadRumble.RumblePattern("EndGameRumble", 1.0, 1.0, 0.5);
+    public static final String CORNER_RELOCALIZE_REFUSED = "CornerRelocalizeRefused";
+    public static final FtcGamepadRumble.RumblePattern cornerRelocalizeRefusedRumble =
+        new FtcGamepadRumble.RumblePattern("CornerRelocalizeRefusedRumble", 3);
     public static final TrcPriorityIndicator.Pattern[] rumblePatternPriorities =
     {
         // Highest priority.
-        new TrcPriorityIndicator.Pattern(ENDGAME_THRESHOLD, endGameRumble)
+        new TrcPriorityIndicator.Pattern(ENDGAME_THRESHOLD, endGameRumble),
+        new TrcPriorityIndicator.Pattern(CORNER_RELOCALIZE_REFUSED, cornerRelocalizeRefusedRumble)
         // Lowest priority.
     };
 

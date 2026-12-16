@@ -203,15 +203,4 @@ public class Robot extends FtcRobot
         robotBase.driveBase.setFieldPosition(startPose);
     }   //setRobotStartPosition
 
-    /**
-     * This method relocalizes the robot by resetting its field pose to a known field position (e.g. an alliance-wall
-     * corner) of the current alliance. The robot must already be physically at that position.
-     *
-     * @param bluePose specifies the known robot pose in the blue alliance, adjusted for the current alliance.
-     */
-    public void relocalizeToPose(TrcPose2D bluePose)
-    {
-        relocalizeToPose(Dashboard.DashboardParams.alliance, bluePose);
-    }   //relocalizeToPose
-
 }   //class Robot

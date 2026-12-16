@@ -26,6 +26,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import ftclib.driverio.FtcGamepad;
 import ftclib.robotcore.FtcOpMode;
+import teamcode.indicators.LEDIndicator;
 import teamcode.indicators.RumbleIndicator;
 import teamcode.subsystems.DriveBase;
 import trclib.robotcore.TrcDbgTrace;
@@ -291,22 +292,8 @@ public class FtcTeleOp extends FtcOpMode
             case RightTriggerButton:
             case DpadUp:
             case DpadDown:
-                break;
-
             case DpadLeft:
-                if (pressed)
-                {
-                    // Robot pushed square into the alliance-wall corner: reset its pose.
-                    robot.relocalizeToPose(RobotParams.Game.CORNER_POSE_BLUE_LEFT);
-                }
-                break;
-
             case DpadRight:
-                if (pressed)
-                {
-                    // Robot pushed square into the alliance-wall corner: reset its pose.
-                    robot.relocalizeToPose(RobotParams.Game.CORNER_POSE_BLUE_RIGHT);
-                }
                 break;
 
             case Back:
@@ -314,6 +301,7 @@ public class FtcTeleOp extends FtcOpMode
                 {
                     if (!driverAltFunc)
                     {
+                        // Localize by vision.
                         if (robot.visionLocalizer != null)
                         {
                             robot.visionLocalizer.setLocalizationMode(
@@ -322,7 +310,9 @@ public class FtcTeleOp extends FtcOpMode
                     }
                     else
                     {
-                        zeroCalibrate();
+                        // Manual override when vision can't localize: the robot is pushed square into a corner.
+                        robot.robotDriveBase.subsystemAction(
+                            DriveBase.Action.RelocalizeToCorner, (Runnable) this::cornerRelocalizeRefused);
                     }
                 }
                 break;
@@ -402,6 +392,23 @@ public class FtcTeleOp extends FtcOpMode
                 break;
         }
     }   //operatorButtonEvent
+
+    /**
+     * This method tells the driver that corner relocalization was refused: it rumbles the driver gamepad and flashes
+     * the status LED.
+     */
+    private void cornerRelocalizeRefused()
+    {
+        if (driverRumble != null)
+        {
+            driverRumble.setRumblePattern(RumbleIndicator.CORNER_RELOCALIZE_REFUSED);
+        }
+
+        if (robot.ledIndicator != null)
+        {
+            robot.ledIndicator.setStatusPattern(LEDIndicator.CORNER_RELOCALIZE_REFUSED, true);
+        }
+    }   //cornerRelocalizeRefused
 
     /**
      * This method is called to zero calibrate all subsystems.

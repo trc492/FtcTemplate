@@ -63,7 +63,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         ToggleDriveMode,
         ToggleGyroAssist,
         SetSlowDrive,
-        ResetSwerveSteering
+        ResetSwerveSteering,
+        RelocalizeToCorner
     }   //enum Action
 
     public static final String SUBSYSTEM_NAME = "DriveBase";
@@ -77,6 +78,20 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     // Tune item that runs the drive characterization (CmdDriveCharacterization) with the Dashboard
     // DriveCharacterization parameters: Start runs it, Back stops it. The robot drives by itself.
     public static final String TUNE_CHARACTERIZE_NAME = SUBSYSTEM_NAME + ".Characterize";
+    // Corner relocalization (RelocalizeToCorner, a manual override when vision can't localize): the robot is pushed
+    // square into a field corner, facing any of the four directions; the corner and the direction are worked out from
+    // the current odometry pose.
+    // USE_CORNER_LOCALIZATION: set to false if the season's field has game elements in the corners.
+    // USE_OPPONENT_CORNERS: true to also allow the two corners at the opponent's alliance wall (set to false if the
+    // game penalizes entering them).
+    private static final boolean USE_CORNER_LOCALIZATION = true;
+    private static final boolean USE_OPPONENT_CORNERS = true;
+    // Refuse if the odometry pose is closer than this to a field center line (it can't tell the corners apart, e.g.
+    // odometry was never localized and is still at 0, 0, 0).
+    private static final double CORNER_CENTER_MARGIN = 24.0;            //in inches
+    // Refuse if the odometry heading is further than this from a multiple of 90 degrees (it can't tell which way the
+    // robot faces).
+    private static final double CORNER_HEADING_TOLERANCE = 30.0;        //in degrees
     // Default tune targets when loading the tune params.
     private static final double DEF_TUNE_DRIVE_TARGET = 24.0;
     private static final double DEF_TUNE_TURN_TARGET = 90.0;
@@ -477,7 +492,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      *
      * @param action specifies the subsystem action to perform.
      * @param context specifies the context object for the action: Boolean true/false to turn slow drive on/off for
-     *        SetSlowDrive, not used by the other actions.
+     *        SetSlowDrive, a Runnable called if the relocalization is refused (null for none) for RelocalizeToCorner,
+     *        not used by the other actions.
      */
     @Override
     public void subsystemAction(Action action, Object context)
@@ -532,10 +548,70 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 }
                 break;
 
+            case RelocalizeToCorner:
+                if (!relocalizeToCorner() && context != null)
+                {
+                    ((Runnable) context).run();
+                }
+                break;
+
             default:
                 break;
         }
     }   //subsystemAction
+
+    /**
+     * This method relocalizes the robot to the field corner it is pushed square into. Everything is in field
+     * coordinates: the corner is the one on the same side of both field center lines as the odometry pose, and the
+     * heading is the odometry heading snapped to the nearest multiple of 90 degrees. Which robot side lies along which
+     * wall follows from that heading, so the robot may face any direction. It refuses, leaving the pose unchanged, if
+     * USE_CORNER_LOCALIZATION is false or if the odometry pose can't tell: within CORNER_CENTER_MARGIN of a center
+     * line, at the opponent's alliance wall without USE_OPPONENT_CORNERS, or more than CORNER_HEADING_TOLERANCE from
+     * a multiple of 90 degrees.
+     *
+     * @return true if the robot was relocalized, false if refused.
+     */
+    private boolean relocalizeToCorner()
+    {
+        if (!USE_CORNER_LOCALIZATION)
+        {
+            robot.globalTracer.traceInfo(instanceName, "Corner relocalization is disabled (USE_CORNER_LOCALIZATION).");
+            return false;
+        }
+
+        TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
+        // The blue alliance wall is at +Y, the red one at -Y (on mirrored and rotated fields alike).
+        double allianceWallSign = Dashboard.DashboardParams.alliance == Robot.Alliance.Blue? 1.0: -1.0;
+        double snappedHeading = Math.round(robotPose.angle/90.0)*90.0;
+        double headingError = robotPose.angle - snappedHeading;
+        boolean success = false;
+
+        if (Math.abs(robotPose.x) < CORNER_CENTER_MARGIN || Math.abs(robotPose.y) < CORNER_CENTER_MARGIN ||
+            !USE_OPPONENT_CORNERS && Math.signum(robotPose.y) != allianceWallSign ||
+            Math.abs(headingError) > CORNER_HEADING_TOLERANCE)
+        {
+            robot.globalTracer.traceWarn(
+                instanceName, "Corner relocalization refused: odometry pose %s can't tell the corner.", robotPose);
+        }
+        else
+        {
+            // Facing +-90 degrees, the robot's length lies along X; facing 0 or 180, its width does.
+            boolean sideways = Math.abs(TrcUtil.normalizeAngle(snappedHeading)) == 90.0;
+            double halfX = (sideways? RobotParams.Robot.robotLength: RobotParams.Robot.robotWidth)/2.0;
+            double halfY = (sideways? RobotParams.Robot.robotWidth: RobotParams.Robot.robotLength)/2.0;
+            TrcPose2D cornerPose = new TrcPose2D(
+                Math.signum(robotPose.x)*(RobotParams.Field.halfFieldInches - halfX),
+                Math.signum(robotPose.y)*(RobotParams.Field.halfFieldInches - halfY),
+                snappedHeading);
+
+            robotBase.driveBase.setFieldPosition(cornerPose);
+            robot.globalTracer.traceInfo(
+                instanceName, "Corner relocalization: robotPose=%s, cornerPose=%s", robotPose, cornerPose);
+            success = true;
+        }
+
+        return success;
+    }   //relocalizeToCorner
 
     /**
      * This method is called to move the tune item after its tune parameters were applied from the Dashboard (except

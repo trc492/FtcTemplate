@@ -44,6 +44,7 @@ public class LEDIndicator
     public static final String STATUS_LED_NAME = "StatusLED";
     public static final String COLOR_BLOB_LED_NAME = "ColorBlobLED";
     // LED pattern names.
+    public static final String CORNER_RELOCALIZE_REFUSED = "CornerRelocalizeRefused";
     public static final String APRILTAG_FOUND = "AprilTagFound";
     public static final String RED_APRILTAG = "RedAprilTag";
     public static final String BLUE_APRILTAG = "BlueAprilTag";
@@ -60,6 +61,7 @@ public class LEDIndicator
     private static final TrcPriorityIndicator.Pattern[] statusLEDBlinkinPatternPriorities =
     {
         // Highest priority.
+        new TrcPriorityIndicator.Pattern(CORNER_RELOCALIZE_REFUSED, RevLedPattern.FixedStrobeGold, 1.0, 0.0),
         new TrcPriorityIndicator.Pattern(RED_APRILTAG, RevLedPattern.SolidRed, 0.5, 0.0),
         new TrcPriorityIndicator.Pattern(BLUE_APRILTAG, RevLedPattern.SolidBlue, 0.5, 0.0),
         new TrcPriorityIndicator.Pattern(APRILTAG_FOUND, RevLedPattern.SolidLime, 0.5, 0.0),
@@ -76,6 +78,7 @@ public class LEDIndicator
     private static final TrcPriorityIndicator.Pattern[] statusLEDPrismPatternPriorities =
     {
         // Highest priority.
+        new TrcPriorityIndicator.Pattern(CORNER_RELOCALIZE_REFUSED, FtcGobildaPrism.blinkMagenta, 1.0, 0.0),
         new TrcPriorityIndicator.Pattern(RED_APRILTAG, FtcGobildaPrism.solidRed, 0.5, 0.0),
         new TrcPriorityIndicator.Pattern(BLUE_APRILTAG, FtcGobildaPrism.solidBlue, 0.5, 0.0),
         new TrcPriorityIndicator.Pattern(APRILTAG_FOUND, FtcGobildaPrism.solidGreen, 0.5, 0.0),
