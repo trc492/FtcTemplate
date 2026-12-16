@@ -34,6 +34,7 @@ import ftclib.vision.FtcVisionManager.GameElementMethod;
 import ftclib.vision.FtcVisionManager.VisionJob;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.DriveBase.RobotType;
+import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPose3D;
 
@@ -115,45 +116,39 @@ public class RobotParams
         public static final String purePursuitPathFile1         = teamFolderPath + "/PurePursuitPath1.csv";
         public static final String purePursuitPathFile2         = teamFolderPath + "/PurePursuitPath2.csv";
         public static final String steerZeroCalFile             = teamFolderPath + "/SteerZeroCalibration.txt";
-        private static final double[] robotDimensions           = getRobotDimensions();
-        public static final double robotLength                  = robotDimensions[0];   // in inches
-        public static final double robotWidth                   = robotDimensions[1];   // in inches
+        public static final TrcDriveBase.BaseParams baseParams  = getRobotBaseParams();
 
         /**
-         * This method is called to fetch the selected robot length and width. They are needed before the robot base
-         * is created, so they come from the robot info constants of the selected robot type.
+         * This method is called to fetch the robot base params according to RobotType.
          *
-         * @return selected robot length and width.
+         * @return selected robot base params
          */
-        private static double[] getRobotDimensions()
+        private static TrcDriveBase.BaseParams getRobotBaseParams()
         {
-            double[] dimensions;
+            TrcDriveBase.BaseParams baseParams;
 
-            switch (Preferences.robotType)
+            switch (RobotParams.Preferences.robotType)
             {
                 case SwerveRobot:
-                    dimensions = new double[]
-                        {DriveBase.SwerveRobotInfo.ROBOT_LENGTH, DriveBase.SwerveRobotInfo.ROBOT_WIDTH};
+                    baseParams = DriveBase.SwerveRobotInfo.baseParams;
                     break;
 
                 case MecanumRobot:
-                    dimensions = new double[]
-                        {DriveBase.MecanumRobotInfo.ROBOT_LENGTH, DriveBase.MecanumRobotInfo.ROBOT_WIDTH};
+                    baseParams = DriveBase.MecanumRobotInfo.baseParams;
                     break;
 
                 case DifferentialRobot:
-                    dimensions = new double[]
-                        {DriveBase.DifferentialRobotInfo.ROBOT_LENGTH, DriveBase.DifferentialRobotInfo.ROBOT_WIDTH};
+                    baseParams = DriveBase.DifferentialRobotInfo.baseParams;
                     break;
 
                 case VisionOnly:
                 default:
-                    dimensions = new double[] {0.0, 0.0};
+                    baseParams = null;
                     break;
             }
 
-            return dimensions;
-        }   //getRobotDimensions
+            return baseParams;
+        }   //getRobotBaseParams
     }   //class Robot
 
     /**
@@ -297,7 +292,8 @@ public class RobotParams
         // Robot starting locations.
         //
         public static final double STARTPOS_X                       = 1.5 * Field.fullTileInches;
-        public static final double STARTPOS_Y                       = Field.halfFieldInches - Robot.robotLength/2.0;
+        public static final double STARTPOS_Y                       =
+            Field.halfFieldInches - Robot.baseParams.robotLength/2.0;
         public static final TrcPose2D STARTPOSE_BLUE_LEFT           = new TrcPose2D(STARTPOS_X, STARTPOS_Y, 180.0);
         public static final TrcPose2D STARTPOSE_BLUE_RIGHT          = new TrcPose2D(-STARTPOS_X, STARTPOS_Y, 180.0);
         //

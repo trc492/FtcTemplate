@@ -151,10 +151,10 @@ public class Vision extends FtcVisionManager
                 0.0, 479.0,                     // Camera Bottom Left
                 639.0, 479.0),                  // Camera Bottom Right
             new TrcHomographyMapper.Rectangle(
-                -12.5626, 48.0 - RobotParams.Robot.robotLength/2.0 - 2.0,   // World Top Left
-                11.4375, 44.75 - RobotParams.Robot.robotLength/2.0 - 2.0,   // World Top Right
-                -2.5625, 21.0 - RobotParams.Robot.robotLength/2.0 - 2.0,    // World Bottom Left
-                2.5626, 21.0 - RobotParams.Robot.robotLength/2.0 - 2.0));   // World Bottom Right
+                -12.5626, 48.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,    // World Top Left
+                11.4375, 44.75 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,    // World Top Right
+                -2.5625, 21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,     // World Bottom Left
+                2.5626, 21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0));    // World Bottom Right
     // Fixed focus length for the webcams (camera specific units, see the focus trace for the range), used if
     // Preferences.lockWebcamFocus is true.
     public static final double WEBCAM_FOCUS_LENGTH = 0.0;

@@ -52,7 +52,7 @@ public class Dashboard
     @Config
     public static class SubsystemDrivebase
     {
-        public static TrcDriveBase.BaseParams driveBaseParams = DriveBase.MecanumRobotInfo.baseParams;
+        public static TrcDriveBase.BaseParams driveBaseParams = RobotParams.Robot.baseParams;
         public static TrcGameController.DriveMode driveMode = TrcGameController.DriveMode.Arcade;
         public static TrcDriveBase.DriveOrientation driveOrientation  = TrcDriveBase.DriveOrientation.Robot;
         public static double driveSlowScale = 0.3;

@@ -616,8 +616,10 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         {
             // Facing +-90 degrees, the robot's length lies along X; facing 0 or 180, its width does.
             boolean sideways = Math.abs(TrcUtil.normalizeAngle(snappedHeading)) == 90.0;
-            double halfX = (sideways? RobotParams.Robot.robotLength: RobotParams.Robot.robotWidth)/2.0;
-            double halfY = (sideways? RobotParams.Robot.robotWidth: RobotParams.Robot.robotLength)/2.0;
+            double halfX =
+                (sideways? RobotParams.Robot.baseParams.robotLength: RobotParams.Robot.baseParams.robotWidth)/2.0;
+            double halfY =
+                (sideways? RobotParams.Robot.baseParams.robotWidth: RobotParams.Robot.baseParams.robotLength)/2.0;
             TrcPose2D cornerPose = new TrcPose2D(
                 Math.signum(robotPose.x)*(RobotParams.Field.halfFieldInches - halfX),
                 Math.signum(robotPose.y)*(RobotParams.Field.halfFieldInches - halfY),
@@ -835,7 +837,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     {
         return new TrcTestArea(
             Dashboard.DriveCharacterization.testAreaLength, Dashboard.DriveCharacterization.testAreaWidth,
-            RobotParams.Robot.robotLength, RobotParams.Robot.robotWidth, turnsInPlace, strafes);
+            RobotParams.Robot.baseParams.robotLength, RobotParams.Robot.baseParams.robotWidth, turnsInPlace, strafes);
     }   //getTestArea
 
     /**
