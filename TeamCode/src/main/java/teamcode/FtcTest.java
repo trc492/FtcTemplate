@@ -40,6 +40,7 @@ import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdTimedDrive;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
+import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
@@ -154,6 +155,7 @@ public class FtcTest extends FtcTeleOp
     private TrcCommand testCommand = null;
     // Vision.
     private boolean runVisionTest = true;
+    private Vision.GameElementType gameElementFilter = null;
 
     //
     // Overrides FtcOpMode abstract method.
@@ -325,22 +327,18 @@ public class FtcTest extends FtcTeleOp
 
                     if (robot.vision.isVisionJobEnabled(null, VisionJob.AprilTag))
                     {
-                        TrcVision.TargetInfo aprilTag = robot.vision.detectAnySingleAprilTag(null, null);
-                        robot.dashboard.displayPrintf(
-                            lineNum++, "AprilTag: %s", aprilTag != null? aprilTag: "Not found.");
+                        displayTarget(lineNum++, "AprilTag", robot.vision.detectAnySingleAprilTag(null, null));
                         if (RobotParams.Game.aprilTagClusters.length > 0)
                         {
-                            TrcVision.TargetInfo cluster = robot.vision.detectAnyAprilTagCluster(null, null);
-                            robot.dashboard.displayPrintf(
-                                lineNum++, "Cluster: %s", cluster != null? cluster: "Not found.");
+                            displayTarget(lineNum++, "Cluster", robot.vision.detectAnyAprilTagCluster(null, null));
                         }
                     }
 
                     if (robot.vision.isVisionJobEnabled(null, VisionJob.GameElement))
                     {
-                        TrcVision.TargetInfo gameElement = robot.vision.detectGameElement(null, null, null);
-                        robot.dashboard.displayPrintf(
-                            lineNum++, "GameElement: %s", gameElement != null? gameElement: "Not found.");
+                        displayTarget(
+                            lineNum++, "GameElement(" + (gameElementFilter != null? gameElementFilter: "any") + ")",
+                            robot.vision.detectGameElement(null, null, gameElementFilter));
                     }
                 }
                 break;
@@ -366,6 +364,32 @@ public class FtcTest extends FtcTeleOp
                 loopPerfTimer.getMaxElapsedTime());
         }
     }   //periodic
+
+    /**
+     * This method shows a detected target on one Dashboard line: its label, its distance from the camera in inches
+     * and its bearing from the robot center in degrees (NaN if the target doesn't provide it). The full target info
+     * goes to the trace log.
+     *
+     * @param lineNum specifies the Dashboard line number.
+     * @param name specifies the detection name shown before the target.
+     * @param target specifies the detected target, null if not found.
+     */
+    private void displayTarget(int lineNum, String name, TrcVision.TargetInfo target)
+    {
+        if (target == null)
+        {
+            robot.dashboard.displayPrintf(lineNum, "%s: Not found.", name);
+        }
+        else
+        {
+            Double distance = target.getTargetDistance();
+            TrcPose2D targetPose = target.getTargetPose();
+            robot.dashboard.displayPrintf(
+                lineNum, "%s: %s dist=%.1f bearing=%.1f", name, target.label,
+                distance != null? distance: Double.NaN, targetPose != null? targetPose.angle: Double.NaN);
+            robot.globalTracer.traceInfo(moduleName, "%s: %s", name, target);
+        }
+    }   //displayTarget
 
     //
     // Overrides TrcGameController.ButtonHandler in TeleOp.
@@ -488,7 +512,33 @@ public class FtcTest extends FtcTeleOp
                 break;
 
             case DpadLeft:
+                if (testChoices.test == Test.VisionTest && robot.vision != null)
+                {
+                    if (pressed)
+                    {
+                        // Cycle the game element to detect: any, then each game element type.
+                        Vision.GameElementType[] types = Vision.GameElementType.values();
+                        int index = gameElementFilter == null? 0: gameElementFilter.ordinal() + 1;
+                        gameElementFilter = index < types.length? types[index]: null;
+                        robot.globalTracer.traceInfo(
+                            moduleName, "Game element: " + (gameElementFilter != null? gameElementFilter: "any"));
+                    }
+                    passToTeleOp = false;
+                }
+                break;
+
             case DpadRight:
+                if (testChoices.test == Test.VisionTest && robot.vision != null)
+                {
+                    if (pressed)
+                    {
+                        // Step the color blob video output of the active webcam (input frame, color space converted
+                        // frame, color threshold masks, ...) to tune the color thresholds. The output shows only with
+                        // Preferences.streamWebcamToDashboard set.
+                        robot.vision.setNextColorBlobVideoOutput();
+                    }
+                    passToTeleOp = false;
+                }
                 break;
 
             case Back:
