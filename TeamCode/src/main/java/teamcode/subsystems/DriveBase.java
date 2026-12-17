@@ -81,7 +81,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     // Swerve only. DriveBase.SteerZero: steer zero calibration. AltFunc+Start frees the wheels to point them straight
     // forward by hand, the Start button samples the steer encoders, saves the zeros and applies them, the Back button
     // cancels.
-    // DriveBase.SteerManualTunePid: steer motor PID fine tuning under rolling load (TrcSwerveSteerTuner). The Start
+    // DriveBase.SteerManualTunePid: steer motor PID fine-tuning under rolling load (TrcSwerveSteerTuner). The Start
     // button makes the robot roll back and forth in the Dashboard test area while its travel direction sweeps;
     // pressing it again while it runs applies edited Dashboard values; the Back button stops it and writes the final
     // coefficients to the trace log.
