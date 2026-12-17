@@ -131,15 +131,25 @@ public class Vision extends FtcVisionManager
         }   //fromTarget
     }   //enum GameElementType
 
+    // Each camera's properties (camera info, mounting pose) are followed by its vision jobs: AprilTag (single
+    // AprilTags and AprilTag clusters) and GameElement. A camera's jobs depend on how it is mounted, so change them
+    // together with its camera pose. Any combination is allowed: a camera can have both jobs and several cameras can
+    // share a job (e.g. front and back AprilTag webcams). A camera without jobs is not used. Webcams detect game
+    // elements by color blob; the Limelight uses limelightGameElementMethod. A Limelight with both jobs switches
+    // pipelines between them, which costs a few frames. To turn a camera off without changing its jobs, use
+    // Preferences.useLimelightVision/useWebCam.
     // Limelight camera properties
     public static final TrcVision.CameraInfo limelightInfo = new TrcVision.CameraInfo()
         .setCameraInfo("Limelight3a", 640, 480)
         .setCameraFOV(54.505, 42.239)
         .setCameraPose(0.0, 0.0, 16.361, 0.0, 18.0, 0.0);
-    // Webcam 1 properties
+    public static final VisionJob[] limelightJobs = {VisionJob.GameElement};
+    public static final GameElementMethod limelightGameElementMethod = GameElementMethod.Python;
+    // Webcam 1 property
     public static final TrcVision.CameraInfo webcam1Info = new TrcVision.CameraInfo()
         .setCameraInfo("Webcam 1", 640, 480)
         .setCameraPose(-4.25, 5.5, 10.608, -2.0, -32.346629699, 0.0);
+    public static final VisionJob[] webcam1Jobs = {VisionJob.AprilTag};
     // Webcam 2 properties
     public static final TrcVision.CameraInfo webcam2Info = new TrcVision.CameraInfo()
         .setCameraInfo("Webcam 2", 640, 480)
@@ -155,6 +165,7 @@ public class Vision extends FtcVisionManager
                 11.4375, 44.75 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,    // World Top Right
                 -2.5625, 21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,     // World Bottom Left
                 2.5626, 21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0));    // World Bottom Right
+    public static final VisionJob[] webcam2Jobs = {};
     // Fixed focus length for the webcams (camera specific units, see the focus trace for the range), used if
     // Preferences.lockWebcamFocus is true.
     public static final double WEBCAM_FOCUS_LENGTH = 0.0;
@@ -248,17 +259,15 @@ public class Vision extends FtcVisionManager
         {
             if (camInfo == limelightInfo && RobotParams.Preferences.useLimelightVision)
             {
-                params.setLimelight(
-                    camInfo, RobotParams.Preferences.limelightGameElementMethod,
-                    RobotParams.Preferences.limelightJobs);
+                params.setLimelight(camInfo, limelightGameElementMethod, limelightJobs);
             }
             else if (camInfo == webcam1Info && RobotParams.Preferences.useWebCam)
             {
-                params.addWebcam(camInfo, RobotParams.Preferences.webcam1Jobs);
+                params.addWebcam(camInfo, webcam1Jobs);
             }
             else if (camInfo == webcam2Info && RobotParams.Preferences.useWebCam)
             {
-                params.addWebcam(camInfo, RobotParams.Preferences.webcam2Jobs);
+                params.addWebcam(camInfo, webcam2Jobs);
             }
         }
 

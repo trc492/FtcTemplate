@@ -30,8 +30,6 @@ import com.acmerobotics.dashboard.config.Config;
 
 import java.util.Arrays;
 
-import ftclib.vision.FtcVisionManager.GameElementMethod;
-import ftclib.vision.FtcVisionManager.VisionJob;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.DriveBase.RobotType;
 import trclib.drivebase.TrcDriveBase;
@@ -78,15 +76,6 @@ public class RobotParams
         public static boolean showVisionView                    = !inCompetition && debugVision;
         public static boolean showVisionStat                    = !inCompetition && debugVision;
         public static boolean streamWebcamToDashboard           = !inCompetition && debugVision;
-        // Vision jobs of each camera: AprilTag (single AprilTags and AprilTag clusters) and GameElement. Any
-        // combination is allowed: a camera can have both jobs and several cameras can share a job (e.g. front and back
-        // AprilTag webcams). A camera without jobs is not used. Webcams detect game elements by color blob; the
-        // Limelight uses limelightGameElementMethod. A Limelight with both jobs switches pipelines between them,
-        // which costs a few frames. These are final: not tunable from Dashboard.
-        public static final VisionJob[] limelightJobs           = {VisionJob.GameElement};
-        public static final GameElementMethod limelightGameElementMethod = GameElementMethod.Python;
-        public static final VisionJob[] webcam1Jobs             = {VisionJob.AprilTag};
-        public static final VisionJob[] webcam2Jobs             = {};
         // Subsystem Switches
         public static boolean useSubsystems                     = true;
         // Drive Base Subsystem
