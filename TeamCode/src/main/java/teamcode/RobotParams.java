@@ -143,7 +143,8 @@ public class RobotParams
 
                 case VisionOnly:
                 default:
-                    baseParams = null;
+                    // Creates an empty BaseParams so that code that access it won't get a null pointer.
+                    baseParams = new TrcDriveBase.BaseParams();
                     break;
             }
 

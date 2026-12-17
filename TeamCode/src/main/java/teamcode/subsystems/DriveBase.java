@@ -126,8 +126,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public static class SwerveRobotInfo extends FtcSwerveBase.SwerveInfo
     {
-        public static final double ROBOT_LENGTH = 18.0;    // in inches
-        public static final double ROBOT_WIDTH = 18.0;     // in inches
+        private static final double ROBOT_LENGTH = 18.0;    // in inches
+        private static final double ROBOT_WIDTH = 18.0;     // in inches
 
         private static final TrcPidController.PidCoefficients drivePidCoeffs =
             new TrcPidController.PidCoefficients(0.035, 0.0, 0.0, 0.0, 0.0);
@@ -195,8 +195,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public static class MecanumRobotInfo extends FtcRobotBase.RobotInfo
     {
-        public static final double ROBOT_LENGTH = 18.0;    // in inches
-        public static final double ROBOT_WIDTH = 18.0;     // in inches
+        private static final double ROBOT_LENGTH = 18.0;    // in inches
+        private static final double ROBOT_WIDTH = 18.0;     // in inches
 
         private static final TrcPidController.PidCoefficients xDrivePidCoeffs =
             new TrcPidController.PidCoefficients(0.06, 0.0, 0.0001, 0.0, 0.0);
@@ -248,8 +248,8 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
      */
     public static class DifferentialRobotInfo extends FtcRobotBase.RobotInfo
     {
-        public static final double ROBOT_LENGTH = 18.0;    // in inches
-        public static final double ROBOT_WIDTH = 18.0;     // in inches
+        private static final double ROBOT_LENGTH = 18.0;    // in inches
+        private static final double ROBOT_WIDTH = 18.0;     // in inches
 
         private static final TrcPidController.PidCoefficients drivePidCoeffs =
             new TrcPidController.PidCoefficients(0.035, 0.0, 0.0, 0.0, 0.0);
