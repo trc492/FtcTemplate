@@ -391,11 +391,10 @@ public class FtcTest extends FtcTeleOp
         }
         robot.dashboard.displayPrintf(15, "Driver: " + button + "=" + (pressed? "pressed": "released"));
 
-        if (testChoices.test == Test.TuneSubsystem &&
-            Dashboard.TuneSubsystem.subsystemName.equalsIgnoreCase(DriveBase.TUNE_CHARACTERIZE_NAME) &&
-            robot.robotDriveBase.isCharacterizationActive())
+        if (testChoices.test == Test.TuneSubsystem && robot.robotDriveBase.isCharacterizationActive())
         {
-            // The drive characterization drives the robot by itself: any driver button stops it.
+            // The drive characterization drives the robot by itself: any driver button stops it, whatever tune item
+            // the Dashboard shows now.
             if (pressed)
             {
                 TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.Stop, DriveBase.TUNE_CHARACTERIZE_NAME);
@@ -497,11 +496,11 @@ public class FtcTest extends FtcTeleOp
                 {
                     if (pressed)
                     {
-                        // Stop the tune item.
-                        TrcSubsystem.performTuneAction(
-                            TrcSubsystem.TuneAction.Stop, Dashboard.TuneSubsystem.subsystemName);
-                        robot.globalTracer.traceInfo(
-                            moduleName, ">>>>> Tune Stop: " + Dashboard.TuneSubsystem.subsystemName);
+                        // Stop the tune item that was last loaded or moved (the one running), not the one the Dashboard
+                        // shows now: the name may have been changed while it was moving.
+                        String tuneItemName = TrcSubsystem.getTuneItemName();
+                        TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.Stop, tuneItemName);
+                        robot.globalTracer.traceInfo(moduleName, ">>>>> Tune Stop: " + tuneItemName);
                     }
                     passToTeleOp = false;
                 }
