@@ -139,8 +139,8 @@ public class VisionLocalizer
         }
 
         TrcVision.TargetInfo aprilTagInfo = RobotParams.Game.LOCALIZE_ON_CLUSTERS?
-            robot.vision.detectAprilTag(RobotParams.Game.localizationClusterNames):
-            robot.vision.detectAprilTag(RobotParams.Game.localizationAprilTagIds);
+            robot.vision.detectAprilTag(null, null, RobotParams.Game.localizationClusterNames):
+            robot.vision.detectAprilTag(null, null, RobotParams.Game.localizationAprilTagIds);
         if (aprilTagInfo != null)
         {
             if (aprilTagInfo.isPoseSolutionValid())

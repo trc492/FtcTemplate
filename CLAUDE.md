@@ -22,6 +22,14 @@ trclib, ftclib and frclib are our Robotics Framework Libraries, so reviews and a
   source you can see, say so and ask. If code and docs disagree, trust the code.
 - Do not edit submodule code (trclib/ftclib/frclib) unless I explicitly ask. Changes there must be
   committed and pushed in the library's own repo.
+- When a change affects both FtcTemplate and the season robot repo (e.g. a library API change that breaks callers
+  in both, or a teamcode fix or feature that applies to both), make it in both repos in the same pass, and port it
+  to FrcTemplate too (its teamcode, and frclib for a library change) when it applies to FRC. While FrcTemplate is
+  still pinned to libraries older than the change (check `git submodule status`), add it to the frclib sync list
+  (claude/frclib-sync-list.md in the Claude project) instead, so it is ported when FrcTemplate moves to the new
+  libraries. If it applies to the SampleCode branch of FtcTemplate or FrcTemplate (e.g. sample subsystems or a
+  sample Vision that use a changed API), fix it there too; while a SampleCode branch is behind its main branch, add
+  it to the SampleCode sync list (claude/samplecode-sync-list.md in the Claude project) instead.
 
 ## Code reviews
 

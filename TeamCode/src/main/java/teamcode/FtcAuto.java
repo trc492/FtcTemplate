@@ -121,21 +121,29 @@ public class FtcAuto extends FtcOpMode
             // Construct menus.
             //
             // Standard choice menus.
-            allianceMenu = new FtcChoiceMenu<>("Alliance:", null);
-            startPosMenu = new FtcChoiceMenu<>("Start Position:", allianceMenu);
-            startDelayMenu = new FtcValueMenu("Start delay:", startPosMenu, 0.0, 30.0, 1.0, 0.0, " %.0f sec");
-            strategyMenu = new FtcChoiceMenu<>("Auto Strategies:", startDelayMenu);
-            ppDrivePathMenu = new FtcChoiceMenu<>("PurePursuit Drive Path:", strategyMenu);
-            xTargetMenu = new FtcValueMenu("xTarget:", strategyMenu, -12.0, 12.0, 0.5, 4.0, " %.1f ft");
-            yTargetMenu = new FtcValueMenu("yTarget:", xTargetMenu, -12.0, 12.0, 0.5, 4.0, " %.1f ft");
-            turnTargetMenu = new FtcValueMenu("turnTarget:", yTargetMenu, -180.0, 180.0, 5.0, 90.0, " %.0f deg");
-            drivePowerMenu = new FtcValueMenu("Drive power:", turnTargetMenu, -1.0, 1.0, 0.1, 0.5, " %.1f");
-            turnPowerMenu = new FtcValueMenu("Turn power:", drivePowerMenu, -1.0, 1.0, 0.1, 0.5, " %.1f");
-            timedDrivePowerMenu = new FtcValueMenu("Drive power:", strategyMenu, -1.0, 1.0, 0.1, 0.5, " %.1f");
-            timedDriveTimeMenu = new FtcValueMenu("Drive time:", timedDrivePowerMenu, 0.0, 30.0, 1.0, 5.0, " %.0f sec");
+            allianceMenu = new FtcChoiceMenu<>("Alliance:");
+            startPosMenu = new FtcChoiceMenu<>("Start Position:");
+            strategyMenu = new FtcChoiceMenu<>("Auto Strategies:");
+            ppDrivePathMenu = new FtcChoiceMenu<>("PurePursuit Drive Path:");
             // Game specific choice menus.
-            useVisionMenu = new FtcChoiceMenu<>("Use Vision:", strategyMenu);
-            scorePreloadMenu = new FtcChoiceMenu<>("Score Preloads:", useVisionMenu);
+            useVisionMenu = new FtcChoiceMenu<>("Use Vision:");
+            scorePreloadMenu = new FtcChoiceMenu<>("Score Preloads:");
+            // Standard value menus. Each is created after its child menu so it can be linked as it is created: the last
+            // menu of each chain first.
+            turnPowerMenu = new FtcValueMenu("Turn power:", -1.0, 1.0, 0.1, 0.5, " %.1f");
+            drivePowerMenu = new FtcValueMenu("Drive power:", -1.0, 1.0, 0.1, 0.5, " %.1f")
+                .setChildMenu(turnPowerMenu);
+            turnTargetMenu = new FtcValueMenu("turnTarget:", -180.0, 180.0, 5.0, 90.0, " %.0f deg")
+                .setChildMenu(drivePowerMenu);
+            yTargetMenu = new FtcValueMenu("yTarget:", -12.0, 12.0, 0.5, 4.0, " %.1f ft")
+                .setChildMenu(turnTargetMenu);
+            xTargetMenu = new FtcValueMenu("xTarget:", -12.0, 12.0, 0.5, 4.0, " %.1f ft")
+                .setChildMenu(yTargetMenu);
+            timedDriveTimeMenu = new FtcValueMenu("Drive time:", 0.0, 30.0, 1.0, 5.0, " %.0f sec");
+            timedDrivePowerMenu = new FtcValueMenu("Drive power:", -1.0, 1.0, 0.1, 0.5, " %.1f")
+                .setChildMenu(timedDriveTimeMenu);
+            startDelayMenu = new FtcValueMenu("Start delay:", 0.0, 30.0, 1.0, 0.0, " %.0f sec")
+                .setChildMenu(strategyMenu);
             //
             // Populate choice menus.
             //
@@ -160,15 +168,6 @@ public class FtcAuto extends FtcOpMode
 
             scorePreloadMenu.addChoice("Yes", Boolean.TRUE, true);
             scorePreloadMenu.addChoice("No", Boolean.FALSE, false);
-            //
-            // Link Value Menus to their children.
-            //
-            startDelayMenu.setChildMenu(strategyMenu);
-            xTargetMenu.setChildMenu(yTargetMenu);
-            yTargetMenu.setChildMenu(turnTargetMenu);
-            turnTargetMenu.setChildMenu(drivePowerMenu);
-            drivePowerMenu.setChildMenu(turnPowerMenu);
-            timedDrivePowerMenu.setChildMenu(timedDriveTimeMenu);
         }   //createMenus
 
         /**

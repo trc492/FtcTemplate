@@ -134,9 +134,9 @@ public class Robot extends FtcRobot
     protected void initSubsystems(TrcRobot.RunMode runMode, boolean doLocalization, boolean localizePositionOnly)
     {
         // Enable AprilTag vision, which is required by Vision Localization.
-        if (vision != null && vision.hasVisionJob(Vision.VisionJob.AprilTag))
+        if (vision != null && vision.hasVisionJob(null, Vision.VisionJob.AprilTag))
         {
-            vision.setVisionJobEnabled(Vision.VisionJob.AprilTag, true);
+            vision.setVisionJobEnabled(null, Vision.VisionJob.AprilTag, true);
         }
         // If we have Vision Localization, do it. If we don't, let's hope the robot knows where it is.
         if (doLocalization && visionLocalizer != null)

@@ -93,9 +93,11 @@ public class FtcTest extends FtcTeleOp
             //
             // Construct menus.
             //
-            testMenu = new FtcChoiceMenu<>("Tests:", null);
-            timedDrivePowerMenu = new FtcValueMenu("Drive power:", testMenu, -1.0, 1.0, 0.1, 0.5, " %.1f");
-            timedDriveTimeMenu = new FtcValueMenu("Drive time:", timedDrivePowerMenu, 0.0, 30.0, 1.0, 5.0, " %.0f sec");
+            testMenu = new FtcChoiceMenu<>("Tests:");
+            // Value menus are created after their child menu so they can be linked as they are created.
+            timedDriveTimeMenu = new FtcValueMenu("Drive time:", 0.0, 30.0, 1.0, 5.0, " %.0f sec");
+            timedDrivePowerMenu = new FtcValueMenu("Drive power:", -1.0, 1.0, 0.1, 0.5, " %.1f")
+                .setChildMenu(timedDriveTimeMenu);
             //
             // Populate menus.
             //
@@ -106,10 +108,6 @@ public class FtcTest extends FtcTeleOp
             testMenu.addChoice("Y Timed drive", Test.YTimedDrive, false, timedDrivePowerMenu);
             testMenu.addChoice("Tune Subsystem", Test.TuneSubsystem, false);
             testMenu.addChoice("Vision test", Test.VisionTest, false);
-            //
-            // Link Value Menus to their children.
-            //
-            timedDrivePowerMenu.setChildMenu(timedDriveTimeMenu);
         }   //createMenus
 
         /**
@@ -247,9 +245,9 @@ public class FtcTest extends FtcTeleOp
                     // enabled one): DpadDown switches it.
                     for (VisionJob job: VisionJob.values())
                     {
-                        if (robot.vision.hasVisionJob(job))
+                        if (robot.vision.hasVisionJob(null, job))
                         {
-                            robot.vision.setVisionJobEnabled(job, true);
+                            robot.vision.setVisionJobEnabled(null, job, true);
                         }
                     }
                     robot.vision.setCameraStreamEnabled(true);
@@ -325,22 +323,22 @@ public class FtcTest extends FtcTeleOp
                             lineNum++, "RobotPose: " + robot.robotBase.driveBase.getFieldPosition());
                     }
 
-                    if (robot.vision.isVisionJobEnabled(VisionJob.AprilTag))
+                    if (robot.vision.isVisionJobEnabled(null, VisionJob.AprilTag))
                     {
-                        TrcVision.TargetInfo aprilTag = robot.vision.detectAnySingleAprilTag();
+                        TrcVision.TargetInfo aprilTag = robot.vision.detectAnySingleAprilTag(null, null);
                         robot.dashboard.displayPrintf(
                             lineNum++, "AprilTag: %s", aprilTag != null? aprilTag: "Not found.");
                         if (RobotParams.Game.aprilTagClusters.length > 0)
                         {
-                            TrcVision.TargetInfo cluster = robot.vision.detectAnyAprilTagCluster();
+                            TrcVision.TargetInfo cluster = robot.vision.detectAnyAprilTagCluster(null, null);
                             robot.dashboard.displayPrintf(
                                 lineNum++, "Cluster: %s", cluster != null? cluster: "Not found.");
                         }
                     }
 
-                    if (robot.vision.isVisionJobEnabled(VisionJob.GameElement))
+                    if (robot.vision.isVisionJobEnabled(null, VisionJob.GameElement))
                     {
-                        TrcVision.TargetInfo gameElement = robot.vision.detectGameElement(null);
+                        TrcVision.TargetInfo gameElement = robot.vision.detectGameElement(null, null, null);
                         robot.dashboard.displayPrintf(
                             lineNum++, "GameElement: %s", gameElement != null? gameElement: "Not found.");
                     }
@@ -479,7 +477,10 @@ public class FtcTest extends FtcTeleOp
                         VisionJob nextJob =
                             robot.vision.getLimelightJob() == VisionJob.AprilTag?
                                 VisionJob.GameElement: VisionJob.AprilTag;
-                        robot.vision.setVisionJobEnabled(nextJob, true);
+                        if (robot.vision.hasVisionJob(Vision.limelightInfo, nextJob))
+                        {
+                            robot.vision.setVisionJobEnabled(Vision.limelightInfo, nextJob, true);
+                        }
                         robot.globalTracer.traceInfo(
                             moduleName, "Limelight job: " + robot.vision.getLimelightJob());
                     }
