@@ -76,13 +76,15 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     public static final String TUNE_Y_NAME = SUBSYSTEM_NAME + ".Y";
     public static final String TUNE_TURN_NAME = SUBSYSTEM_NAME + ".Turn";
     // Tune item that runs the drive characterization (CmdDriveCharacterization) with the Dashboard
-    // DriveCharacterization parameters: Start runs it, Back stops it. The robot drives by itself.
+    // DriveCharacterization parameters: the Start button runs it, the Back button stops it. The robot drives by itself.
     public static final String TUNE_CHARACTERIZE_NAME = SUBSYSTEM_NAME + ".Characterize";
-    // Swerve only. DriveBase.SteerZero: steer zero calibration (AltFunc+Start frees the wheels to point them straight
-    // forward by hand, Start samples the steer encoders, saves the zeros and applies them, Back cancels).
-    // DriveBase.SteerManualTunePid: steer motor PID fine tuning under rolling load (TrcSwerveSteerTuner). Start: the
-    // robot rolls back and forth in the Dashboard test area while its travel direction sweeps; Start again applies
-    // edited Dashboard values while it runs; Back stops and writes the final coefficients to the trace log.
+    // Swerve only. DriveBase.SteerZero: steer zero calibration. AltFunc+Start frees the wheels to point them straight
+    // forward by hand, the Start button samples the steer encoders, saves the zeros and applies them, the Back button
+    // cancels.
+    // DriveBase.SteerManualTunePid: steer motor PID fine tuning under rolling load (TrcSwerveSteerTuner). The Start
+    // button makes the robot roll back and forth in the Dashboard test area while its travel direction sweeps;
+    // pressing it again while it runs applies edited Dashboard values; the Back button stops it and writes the final
+    // coefficients to the trace log.
     public static final String TUNE_STEER_ZERO_NAME = SUBSYSTEM_NAME + ".SteerZero";
     public static final String TUNE_STEER_MANUAL_PID_NAME = SUBSYSTEM_NAME + ".SteerManualTunePid";
     private static final double STEER_ZERO_SAMPLE_TIME = 1.0;           //in seconds
