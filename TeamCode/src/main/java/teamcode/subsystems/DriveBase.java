@@ -1198,12 +1198,25 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             TrcMotor.PidParams steerParams = swerveBase.swerveInfo.swerveParams.steerMotorPidParams;
 
             Dashboard.TuneSubsystem.pidCoeffs.setAs(steerParams.pidCoeffs);
+            if (steerParams.ffCoeffs != null)
+            {
+                Dashboard.TuneSubsystem.ffCoeffs.setAs(steerParams.ffCoeffs);
+            }
+            else
+            {
+                Dashboard.TuneSubsystem.ffCoeffs.kS = Dashboard.TuneSubsystem.ffCoeffs.kV =
+                    Dashboard.TuneSubsystem.ffCoeffs.kA = 0.0;
+            }
+            Dashboard.TuneSubsystem.voltageGain = steerParams.voltageGainEnabled;
+            Dashboard.TuneSubsystem.staticFrictionRamp =
+                steerParams.staticFrictionRamp != null? steerParams.staticFrictionRamp: steerParams.pidTolerance;
             Dashboard.TuneSubsystem.pidTolerance = steerParams.pidTolerance;
             Dashboard.TuneSubsystem.useSoftwarePid = steerParams.useSoftwarePid;
             dashboard.updateFtcDashboardConfig();
             robot.globalTracer.traceInfo(
-                instanceName, "%s: pidCoeffs=%s, pidTolerance=%.1f",
-                tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.pidTolerance);
+                instanceName, "%s: pidCoeffs=%s, ffCoeffs=%s, voltageGain=%s, pidTolerance=%.1f",
+                tuneItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.ffCoeffs,
+                Dashboard.TuneSubsystem.voltageGain, Dashboard.TuneSubsystem.pidTolerance);
         }
         else if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
         {
@@ -1223,6 +1236,11 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
                 boolean isTurn = tuneItemName.equalsIgnoreCase(TUNE_TURN_NAME);
 
                 Dashboard.TuneSubsystem.pidCoeffs.setAs(pidCtrl.getPidCoefficients());
+                // The PurePursuit PID controllers have no feedforward.
+                Dashboard.TuneSubsystem.ffCoeffs.kS = Dashboard.TuneSubsystem.ffCoeffs.kV =
+                    Dashboard.TuneSubsystem.ffCoeffs.kA = 0.0;
+                Dashboard.TuneSubsystem.voltageGain = false;
+                Dashboard.TuneSubsystem.staticFrictionRamp = 0.0;
                 Dashboard.TuneSubsystem.pidTolerance =
                     isTurn? robotInfo.baseParams.turnPidTolerance: robotInfo.baseParams.drivePidTolerance;
                 Dashboard.TuneSubsystem.target = isTurn? DEF_TUNE_TURN_TARGET: DEF_TUNE_DRIVE_TARGET;
@@ -1255,15 +1273,18 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
         if (swerveBase != null && tuneItemName.equalsIgnoreCase(TUNE_STEER_MANUAL_PID_NAME))
         {
-            // A copy of the Dashboard coefficients, so the steer motors don't share the Dashboard object. The
-            // feedforward and software PID setting stay as configured.
+            // Copies of the Dashboard coefficients, so the steer motors don't share the Dashboard objects. The
+            // software PID setting stays as configured.
             TrcMotor.PidParams steerParams = swerveBase.swerveInfo.swerveParams.steerMotorPidParams;
             TrcPidController.PidCoefficients dashCoeffs = Dashboard.TuneSubsystem.pidCoeffs;
+            TrcPidController.FFCoefficients dashFF = Dashboard.TuneSubsystem.ffCoeffs;
             TrcMotor.PidParams pidParams = new TrcMotor.PidParams()
                 .setPidCoefficients(
                     new TrcPidController.PidCoefficients(
                         dashCoeffs.kP, dashCoeffs.kI, dashCoeffs.kD, dashCoeffs.kF, dashCoeffs.iZone))
-                .setFFCoefficients(steerParams.ffCoeffs)
+                .setFFCoefficients(dashFF.kS, dashFF.kV, dashFF.kA)
+                .setVoltageGainEnabled(Dashboard.TuneSubsystem.voltageGain)
+                .setStaticFrictionRamp(Dashboard.TuneSubsystem.staticFrictionRamp)
                 .setPidControlParams(Dashboard.TuneSubsystem.pidTolerance, steerParams.useSoftwarePid);
 
             for (TrcMotor motor: swerveBase.steerMotors)

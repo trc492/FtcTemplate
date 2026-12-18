@@ -72,6 +72,11 @@ public class Dashboard
         public static String subsystemName = "";
         public static TrcPidController.PidCoefficients pidCoeffs =
             new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0, 0.0);
+        // Feedforward kS, kV, kA; voltageGain: the gains are in volts (scaled by the battery voltage), not power;
+        // staticFrictionRamp: position error range over which kS is phased in past the hold deadband.
+        public static TrcPidController.FFCoefficients ffCoeffs = new TrcPidController.FFCoefficients(0.0, 0.0, 0.0);
+        public static boolean voltageGain = false;
+        public static double staticFrictionRamp = 0.0;
         public static double pidTolerance = 0.0;
         public static boolean useSoftwarePid = false;
         public static double gravityPower = 0.0;
