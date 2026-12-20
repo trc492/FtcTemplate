@@ -76,14 +76,17 @@ public class FtcTeleOp extends FtcOpMode
         // Create and initialize robot object.
         robot = new Robot(TrcRobot.getRunMode());
         // Create and initialize Gamepads.
+        // The FTC gamepad sticks read right and down positive: invert them so they read left and up positive, as the
+        // robot frame (x forward, y left, counter-clockwise positive), and the trigger so the left trigger turns left.
         driverGamepad = new FtcGamepad("DriverGamepad", gamepad1);
-        driverGamepad.setLeftStickInverted(false, true);
-        driverGamepad.setRightStickInverted(false, true);
+        driverGamepad.setLeftStickInverted(true, true);
+        driverGamepad.setRightStickInverted(true, true);
+        driverGamepad.setTriggerInverted(true);
         driverGamepad.setTriggerThresholds(TRIGGER_THRESHOLD, TRIGGER_THRESHOLD);
 
         operatorGamepad = new FtcGamepad("OperatorGamepad", gamepad2);
-        operatorGamepad.setLeftStickInverted(false, true);
-        operatorGamepad.setRightStickInverted(false, true);
+        operatorGamepad.setLeftStickInverted(true, true);
+        operatorGamepad.setRightStickInverted(true, true);
 
         if (RobotParams.Preferences.useRumble)
         {

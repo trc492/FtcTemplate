@@ -281,11 +281,11 @@ public class RobotParams
         //
         // Robot starting locations.
         //
-        public static final double STARTPOS_X                       = 1.5 * Field.fullTileInches;
-        public static final double STARTPOS_Y                       =
+        public static final double STARTPOS_X                       =
             Field.halfFieldInches - Robot.baseParams.robotLength/2.0;
-        public static final TrcPose2D STARTPOSE_BLUE_LEFT           = new TrcPose2D(STARTPOS_X, STARTPOS_Y, 180.0);
-        public static final TrcPose2D STARTPOSE_BLUE_RIGHT          = new TrcPose2D(-STARTPOS_X, STARTPOS_Y, 180.0);
+        public static final double STARTPOS_Y                       = 1.5 * Field.fullTileInches;
+        public static final TrcPose2D STARTPOSE_BLUE_LEFT           = new TrcPose2D(STARTPOS_X, -STARTPOS_Y, 180.0);
+        public static final TrcPose2D STARTPOSE_BLUE_RIGHT          = new TrcPose2D(STARTPOS_X, STARTPOS_Y, 180.0);
         //
         // Game element locations.
         //

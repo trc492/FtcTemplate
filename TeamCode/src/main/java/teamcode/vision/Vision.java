@@ -142,18 +142,18 @@ public class Vision extends FtcVisionManager
     public static final TrcVision.CameraInfo limelightInfo = new TrcVision.CameraInfo()
         .setCameraInfo("Limelight3a", 640, 480)
         .setCameraFOV(54.505, 42.239)
-        .setCameraPose(0.0, 0.0, 16.361, 0.0, 18.0, 0.0);
+        .setCameraPose(0.0, 0.0, 16.361, 18.0, 0.0, 0.0);
     public static final VisionJob[] limelightJobs = {VisionJob.GameElement};
     public static final GameElementMethod limelightGameElementMethod = GameElementMethod.Python;
     // Webcam 1 property
     public static final TrcVision.CameraInfo webcam1Info = new TrcVision.CameraInfo()
         .setCameraInfo("Webcam 1", 640, 480)
-        .setCameraPose(-4.25, 5.5, 10.608, -2.0, -32.346629699, 0.0);
+        .setCameraPose(5.5, 4.25, 10.608, -32.362413299, 1.689555090, -1.070390452);
     public static final VisionJob[] webcam1Jobs = {VisionJob.AprilTag};
     // Webcam 2 properties
     public static final TrcVision.CameraInfo webcam2Info = new TrcVision.CameraInfo()
         .setCameraInfo("Webcam 2", 640, 480)
-        .setCameraPose(0.0, 2.0, 9.75, 0.0, 15.0, 0.0)
+        .setCameraPose(2.0, 0.0, 9.75, 15.0, 0.0, 0.0)
         .setHomographyParams(
             new TrcHomographyMapper.Rectangle(
                 0.0, 120.0,                     // Camera Top Left
@@ -161,10 +161,10 @@ public class Vision extends FtcVisionManager
                 0.0, 479.0,                     // Camera Bottom Left
                 639.0, 479.0),                  // Camera Bottom Right
             new TrcHomographyMapper.Rectangle(
-                -12.5626, 48.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,    // World Top Left
-                11.4375, 44.75 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,    // World Top Right
-                -2.5625, 21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0,     // World Bottom Left
-                2.5626, 21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0));    // World Bottom Right
+                48.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0, 12.5626,     // World Top Left
+                44.75 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0, -11.4375,   // World Top Right
+                21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0, 2.5625,      // World Bottom Left
+                21.0 - RobotParams.Robot.baseParams.robotLength/2.0 - 2.0, -2.5626));   // World Bottom Right
     public static final VisionJob[] webcam2Jobs = {};
     // Fixed focus length for the webcams (camera specific units, see the focus trace for the range), used if
     // Preferences.lockWebcamFocus is true.

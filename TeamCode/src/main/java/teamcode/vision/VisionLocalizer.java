@@ -135,7 +135,7 @@ public class VisionLocalizer
         {
             // For Limelight MegaTag2 localization.
             robot.vision.getLimelightVision().updateRobotHeading(
-                TrcUtil.normalizeAngle(-robot.robotBase.driveBase.getFieldPosition().angle));
+                TrcUtil.normalizeAngle(robot.robotBase.driveBase.getFieldPosition().angle));
         }
 
         TrcVision.TargetInfo aprilTagInfo = RobotParams.Game.LOCALIZE_ON_CLUSTERS?

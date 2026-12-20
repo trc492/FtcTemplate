@@ -181,13 +181,14 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
             this.setSwerveParams(swerveParams)
                 .setSteerEncoderInfo(
                     new String[] {"flSteerEncoder", "frSteerEncoder", "blSteerEncoder", "brSteerEncoder"},
-                    new boolean[] {false, false, false, false},
+                    // Steer angles are counter-clockwise positive (as WPILib): steer encoders and motors inverted.
+                    new boolean[] {true, true, true, true},
                     new double[] {0.7333581066135926, 0.244980314089807, 0.1889143994691428, 0.49038870456389433},
                     RobotParams.Robot.steerZeroCalFile)
                 .setSteerMotorInfo(
                     FtcMotorActuator.MotorType.CRServo,
                     new String[] {"flSteerServo", "frSteerServo", "blSteerServo", "brSteerServo"},
-                    new boolean[] {false, false, false, false})
+                    new boolean[] {true, true, true, true})
                 .setSwerveModuleNames(new String[] {"flWheel", "frWheel", "blWheel", "brWheel"});
         }   //SwerveRobotInfo
     }   //class SwerveRobotInfo
@@ -201,9 +202,9 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         private static final double ROBOT_WIDTH = 18.0;     // in inches
 
         private static final TrcPidController.PidCoefficients xDrivePidCoeffs =
-            new TrcPidController.PidCoefficients(0.06, 0.0, 0.0001, 0.0, 0.0);
-        private static final TrcPidController.PidCoefficients yDrivePidCoeffs =
             new TrcPidController.PidCoefficients(0.025, 0.02, 0.003, 0.0, 5.0);
+        private static final TrcPidController.PidCoefficients yDrivePidCoeffs =
+            new TrcPidController.PidCoefficients(0.06, 0.0, 0.0001, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients turnPidCoeffs =
             new TrcPidController.PidCoefficients(0.04, 0.0, 0.002, 0.0, 0.0);
         private static final TrcPidController.PidCoefficients pathVelPidCoeffs =
@@ -263,7 +264,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         public static TrcDriveBase.BaseParams baseParams = new TrcDriveBase.BaseParams()
             .setRobotDimensions(ROBOT_WIDTH, ROBOT_LENGTH, 336.0*TrcUtil.INCHES_PER_MM, 336.0*TrcUtil.INCHES_PER_MM)
             .setPidTolerances(2.0, 2.0)
-            .setYPidParams(drivePidCoeffs, 0.5)
+            .setXPidParams(drivePidCoeffs, 0.5)
             .setTurnPidParams(turnPidCoeffs, 0.25)
             .setPathVelocityPidParams(pathVelPidCoeffs)
             .setMotionProfileParams(30.0, 150.0, 150.0);
@@ -497,7 +498,7 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         }
         else
         {
-            robotBase.driveBase.arcadeDrive(yPower, turnPower);
+            robotBase.driveBase.arcadeDrive(xPower, turnPower);
         }
 
         if (dashboard.isDashboardUpdateEnabled() && RobotParams.Preferences.showDriveBaseStatus)
@@ -601,14 +602,14 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         }
 
         TrcPose2D robotPose = robotBase.driveBase.getFieldPosition();
-        // The blue alliance wall is at +Y, the red one at -Y (on mirrored and rotated fields alike).
+        // The blue alliance wall is at +X, the red one at -X (on mirrored and rotated fields alike).
         double allianceWallSign = Dashboard.DashboardParams.alliance == Robot.Alliance.Blue? 1.0: -1.0;
         double snappedHeading = Math.round(robotPose.angle/90.0)*90.0;
         double headingError = robotPose.angle - snappedHeading;
         boolean success = false;
 
         if (Math.abs(robotPose.x) < CORNER_CENTER_MARGIN || Math.abs(robotPose.y) < CORNER_CENTER_MARGIN ||
-            !USE_OPPONENT_CORNERS && Math.signum(robotPose.y) != allianceWallSign ||
+            !USE_OPPONENT_CORNERS && Math.signum(robotPose.x) != allianceWallSign ||
             Math.abs(headingError) > CORNER_HEADING_TOLERANCE)
         {
             robot.globalTracer.traceWarn(
@@ -616,12 +617,12 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
         }
         else
         {
-            // Facing +-90 degrees, the robot's length lies along X; facing 0 or 180, its width does.
+            // Facing 0 or 180 degrees, the robot's length lies along X; facing +-90, its width does.
             boolean sideways = Math.abs(TrcUtil.normalizeAngle(snappedHeading)) == 90.0;
             double halfX =
-                (sideways? RobotParams.Robot.baseParams.robotLength: RobotParams.Robot.baseParams.robotWidth)/2.0;
-            double halfY =
                 (sideways? RobotParams.Robot.baseParams.robotWidth: RobotParams.Robot.baseParams.robotLength)/2.0;
+            double halfY =
+                (sideways? RobotParams.Robot.baseParams.robotLength: RobotParams.Robot.baseParams.robotWidth)/2.0;
             TrcPose2D cornerPose = new TrcPose2D(
                 Math.signum(robotPose.x)*(RobotParams.Field.halfFieldInches - halfX),
                 Math.signum(robotPose.y)*(RobotParams.Field.halfFieldInches - halfY),

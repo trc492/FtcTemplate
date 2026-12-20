@@ -32,6 +32,10 @@ trclib, ftclib and frclib are our Robotics Framework Libraries, so reviews and a
   new libraries. If it applies to the SampleCode branch of FtcTemplate or FrcTemplate (e.g. sample subsystems or a
   sample Vision that use a changed API), fix it there too; while a SampleCode branch is behind its main branch, add it
   to the SampleCode sync list (claude/samplecode-sync-list.md in the Claude project) instead.
+- Library unit tests (trclibtest, ftclibtest; JUnit 5) are submodules of the template repos only, under
+  `TeamCode/src/test/java` in FtcTemplate (FrcTemplate: `src/test/java`). Season repos don't have them. Treat them
+  like library code: change them only in FtcTemplate's test submodules, and update the tests of any library method
+  whose behavior a change affects.
 
 ## Code reviews
 

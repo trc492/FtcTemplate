@@ -40,7 +40,6 @@ import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdTimedDrive;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
-import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
@@ -219,7 +218,7 @@ public class FtcTest extends FtcTeleOp
             case XTimedDrive:
             case YTimedDrive:
                 if (robot.robotBase != null &&
-                    (testChoices.test == Test.YTimedDrive || robot.robotBase.driveBase.supportsHolonomicDrive()))
+                    (testChoices.test == Test.XTimedDrive || robot.robotBase.driveBase.supportsHolonomicDrive()))
                 {
                     double xPower, yPower;
 
@@ -383,10 +382,10 @@ public class FtcTest extends FtcTeleOp
         else
         {
             Double distance = target.getTargetDistance();
-            TrcPose2D targetPose = target.getTargetPose();
+            Double bearing = target.getTargetBearing();
             robot.dashboard.displayPrintf(
                 lineNum, "%s: %s dist=%.1f bearing=%.1f", name, target.label,
-                distance != null? distance: Double.NaN, targetPose != null? targetPose.angle: Double.NaN);
+                distance != null? distance: Double.NaN, bearing != null? bearing: Double.NaN);
             robot.globalTracer.traceInfo(moduleName, "%s: %s", name, target);
         }
     }   //displayTarget
