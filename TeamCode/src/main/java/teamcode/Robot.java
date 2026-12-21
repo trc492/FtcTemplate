@@ -31,6 +31,7 @@ import teamcode.vision.Vision;
 import teamcode.vision.VisionLocalizer;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcRobot;
+import trclib.subsystem.TrcSubsystem;
 import trclib.vision.TrcVisionLocalizer;
 
 /**
@@ -109,6 +110,12 @@ public class Robot extends FtcRobot
         {
             dashboard.enableDashboardUpdate(1, true);
         }
+        // The data log task calls each subsystem's updateDataLog to log its state. Run it when the data log is on,
+        // and when the Dashboard shows the subsystem status, which displays the logged values.
+        if (RobotParams.Preferences.useDataLog || Dashboard.DashboardParams.updateDashboardEnabled)
+        {
+            TrcSubsystem.startDataLogTask();
+        }
     }   //Robot
 
     /**
@@ -173,6 +180,8 @@ public class Robot extends FtcRobot
     @Override
     protected void onStopMode(TrcRobot.RunMode runMode)
     {
+        // Stop logging the subsystem state before the subsystems are cleaned up.
+        TrcSubsystem.stopDataLogTask();
         if (vision != null)
         {
             globalTracer.traceInfo(moduleName, "Disabling all vision.");

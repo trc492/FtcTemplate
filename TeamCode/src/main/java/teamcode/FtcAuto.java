@@ -38,6 +38,7 @@ import trclib.command.CmdPurePursuitDrive;
 import trclib.command.CmdTimedDrive;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcCommand;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcRobot;
 import trclib.timer.TrcTimer;
@@ -283,6 +284,12 @@ public class FtcAuto extends FtcOpMode
             TrcDbgTrace.openTraceLog(RobotParams.Robot.logFolderPath, Robot.matchInfo.getLogName("Auto"));
             TrcDbgTrace.setTraceLogEnabled(true);
         }
+        // Open the data log next to the trace log with the same name: the numbers of this mode (subsystem state,
+        // poses) go into a wpilog file for AdvantageScope. stopMode renames it like the trace log.
+        if (RobotParams.Preferences.useDataLog)
+        {
+            TrcDataLog.open(RobotParams.Robot.logFolderPath, Robot.matchInfo.getLogName("Auto"));
+        }
         //
         // Create and initialize robot object.
         //
@@ -403,8 +410,8 @@ public class FtcAuto extends FtcOpMode
     {
         robot.globalTracer.traceInfo(
             moduleName, "***** Starting autonomous: " + TrcTimer.getEpochTimeString() + " *****");
-        robot.globalTracer.logInfo(moduleName, "MatchInfo", Robot.matchInfo.toString());
-        robot.globalTracer.logInfo(moduleName, "AutoChoices", autoChoices.toString());
+        robot.globalTracer.traceInfo(moduleName, "MatchInfo: " + Robot.matchInfo);
+        robot.globalTracer.traceInfo(moduleName, "AutoChoices: " + autoChoices);
         robot.dashboard.clearDisplay();
         // In case Start was pressed during the auto choice menus and initPeriodic never ran.
         doPendingAutoInit();
@@ -469,6 +476,8 @@ public class FtcAuto extends FtcOpMode
         // so the log can be matched to the match schedule. Does nothing if the trace log isn't open (e.g. useTraceLog
         // is off).
         TrcDbgTrace.closeTraceLog(Robot.matchInfo.getLogName("Auto"));
+        // Same for the data log, so the two files of the match pair up. Closing it also writes out its last data.
+        TrcDataLog.close(Robot.matchInfo.getLogName("Auto"));
     }   //stopMode
 
     /**

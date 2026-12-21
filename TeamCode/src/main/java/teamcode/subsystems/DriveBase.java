@@ -50,6 +50,7 @@ import trclib.drivebase.TrcSwerveSteerTuner;
 import trclib.drivebase.TrcTestArea;
 import trclib.motor.TrcMotor;
 import trclib.pathdrive.TrcPose2D;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.subsystem.TrcSubsystem;
 
@@ -318,6 +319,33 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     private boolean steerZeroAligning = false;
     // Steer PID tuning under rolling load (created on first use).
     private TrcSwerveSteerTuner steerTuner = null;
+    // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
+    // Robot field pose: AdvantageScope shows it on its field views and replays the robot's movement on the game field.
+    private final TrcDataLog.Pose2dEntry poseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/pose");
+    // Drive target while PID drive or Pure Pursuit drive is active, and the path point Pure Pursuit is following:
+    // AdvantageScope shows them as ghost robots next to the robot pose.
+    private final TrcDataLog.Pose2dEntry targetPoseEntry = new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/targetPose");
+    private final TrcDataLog.Pose2dEntry followingPointEntry =
+        new TrcDataLog.Pose2dEntry(SUBSYSTEM_NAME + "/followingPoint");
+    // Motor values: one value per motor, in MotorIndex order.
+    private final TrcDataLog.DoubleArrayEntry driveEncEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/driveEnc", null);
+    private final TrcDataLog.DoubleArrayEntry drivePowerEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/drivePower", null);
+    private final TrcDataLog.DoubleArrayEntry driveVelEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/driveVel", null);
+    private final TrcDataLog.DoubleArrayEntry driveTargetVelEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/driveTargetVel", null);
+    private final TrcDataLog.DoubleArrayEntry driveCurrentEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/driveCurrent", "A");
+    private final TrcDataLog.DoubleArrayEntry steerAngleEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/steerAngle", "deg");
+    private final TrcDataLog.DoubleArrayEntry steerTargetEntry =
+        new TrcDataLog.DoubleArrayEntry(SUBSYSTEM_NAME + "/steerTarget", "deg");
+    // Values of one motor group, reused by updateDataLog so it allocates nothing on the IO thread (each entry copies
+    // them). Created on the first call.
+    private double[] driveValues = null;
+    private double[] steerValues = null;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -998,7 +1026,116 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
     }   //publishToDashboard
 
     /**
-     * This method update the dashboard with the subsystem status.
+     * This method appends the drive base state to its data log entries: the robot field pose, the drive target and
+     * the Pure Pursuit following point while driving to a target or following a path, encoder, power and,
+     * with velocity control, velocity and target velocity of each drive motor, the steer angles and targets of a
+     * swerve base, and the drive currents. The pose is fresh: the odometry task runs earlier in the same IO loop. The
+     * currents cost a hardware read (not in the bulk cache), so they are logged only on the slow loop.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        if (robotBase != null)
+        {
+            TrcMotor[] driveMotors = robotBase.driveMotors;
+            FtcSwerveBase swerveBase = getSwerveBase();
+
+            if (driveValues == null)
+            {
+                driveValues = new double[driveMotors.length];
+            }
+
+            poseEntry.append(robotBase.driveBase.getFieldPosition());
+            if (robotBase.purePursuitDrive != null && robotBase.purePursuitDrive.isActive())
+            {
+                TrcPose2D targetPose = robotBase.purePursuitDrive.getTargetFieldPosition();
+                TrcPose2D followingPoint = robotBase.purePursuitDrive.getFollowingPointFieldPosition();
+
+                if (targetPose != null)
+                {
+                    targetPoseEntry.append(targetPose);
+                }
+
+                if (followingPoint != null)
+                {
+                    followingPointEntry.append(followingPoint);
+                }
+            }
+            else if (robotBase.pidDrive != null && robotBase.pidDrive.isActive())
+            {
+                TrcPose2D targetPose = robotBase.pidDrive.getAbsoluteTargetPose();
+
+                if (targetPose != null)
+                {
+                    targetPoseEntry.append(targetPose);
+                }
+            }
+
+            for (int i = 0; i < driveMotors.length; i++)
+            {
+                driveValues[i] = driveMotors[i].getPosition();
+            }
+            driveEncEntry.append(driveValues);
+
+            for (int i = 0; i < driveMotors.length; i++)
+            {
+                driveValues[i] = driveMotors[i].getPower();
+            }
+            drivePowerEntry.append(driveValues);
+
+            if (robotBase.driveBase.isDriveVelocityControlEnabled())
+            {
+                for (int i = 0; i < driveMotors.length; i++)
+                {
+                    driveValues[i] = driveMotors[i].getVelocity();
+                }
+                driveVelEntry.append(driveValues);
+
+                for (int i = 0; i < driveMotors.length; i++)
+                {
+                    driveValues[i] = driveMotors[i].getPidTarget();
+                }
+                driveTargetVelEntry.append(driveValues);
+            }
+
+            if (slowLoop)
+            {
+                for (int i = 0; i < driveMotors.length; i++)
+                {
+                    driveValues[i] = driveMotors[i].getCurrent();
+                }
+                driveCurrentEntry.append(driveValues);
+            }
+
+            if (swerveBase != null)
+            {
+                TrcMotor[] steerMotors = swerveBase.steerMotors;
+
+                if (steerValues == null)
+                {
+                    steerValues = new double[steerMotors.length];
+                }
+
+                for (int i = 0; i < steerMotors.length; i++)
+                {
+                    steerValues[i] = steerMotors[i].getPosition();
+                }
+                steerAngleEntry.append(steerValues);
+
+                for (int i = 0; i < steerMotors.length; i++)
+                {
+                    steerValues[i] = steerMotors[i].getPidTarget();
+                }
+                steerTargetEntry.append(steerValues);
+            }
+        }
+    }   //updateDataLog
+
+    /**
+     * This method update the dashboard with the subsystem status. The motor values come from the data log entries
+     * (updateDataLog); values that are not logged are read here.
      *
      * @param lineNum specifies the starting line number to print the subsystem status.
      * @param slowLoop specifies true if this is a slow loop, false otherwise.
@@ -1014,13 +1151,16 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
         if (slowLoop && RobotParams.Preferences.showDriveBaseStatus)
         {
-            dashboard.displayPrintf(lineNum++, "Robot: %s", robotBase.driveBase.getFieldPosition());
-            dashboard.displayPrintf(
-                lineNum++, "DriveEnc: fl=%.0f,fr=%.0f,bl=%.0f,br=%.0f",
-                robotBase.driveMotors[MotorIndex.FrontLeft.value].getPosition(),
-                robotBase.driveMotors[MotorIndex.FrontRight.value].getPosition(),
-                robotBase.driveMotors[MotorIndex.BackLeft.value].getPosition(),
-                robotBase.driveMotors[MotorIndex.BackRight.value].getPosition());
+            double[] driveEnc = driveEncEntry.getLastValue();
+
+            dashboard.displayPrintf(lineNum++, "Robot: %s", poseEntry.getLastValue());
+            if (driveEnc != null)
+            {
+                dashboard.displayPrintf(
+                    lineNum++, "DriveEnc: fl=%.0f,fr=%.0f,bl=%.0f,br=%.0f",
+                    driveEnc[MotorIndex.FrontLeft.value], driveEnc[MotorIndex.FrontRight.value],
+                    driveEnc[MotorIndex.BackLeft.value], driveEnc[MotorIndex.BackRight.value]);
+            }
 
             if (robotBase instanceof FtcSwerveBase)
             {
@@ -1066,26 +1206,34 @@ public class DriveBase extends TrcSubsystem<DriveBase.Action>
 
         if (RobotParams.Preferences.showDriveBaseGraph)
         {
-            if (robotBase.driveBase.isDriveVelocityControlEnabled())
+            double[] driveVel = driveVelEntry.getLastValue();
+            double[] driveTargetVel = driveTargetVelEntry.getLastValue();
+
+            if (robotBase.driveBase.isDriveVelocityControlEnabled() && driveVel != null && driveTargetVel != null)
             {
                 // Wheel velocity graph: only meaningful when the drive base commands wheel velocities.
-                for (TrcMotor motor : robotBase.driveMotors)
+                for (int i = 0; i < robotBase.driveMotors.length; i++)
                 {
-                    dashboard.putNumber(motor.getName() + ".Velocity", motor.getVelocity());
-                    dashboard.putNumber(motor.getName() + ".TargetVel", motor.getPidTarget());
+                    String motorName = robotBase.driveMotors[i].getName();
+                    dashboard.putNumber(motorName + ".Velocity", driveVel[i]);
+                    dashboard.putNumber(motorName + ".TargetVel", driveTargetVel[i]);
                 }
                 dashboard.putNumber(
                     "DriveMotorMaxVel", robotBase.driveBase.getDriveVelocityParams().maxWheelVelocity);
                 dashboard.putNumber("DriveMotorMinVel", 0.0);
             }
 
-            if (robotBase instanceof FtcSwerveBase)
+            double[] steerAngle = steerAngleEntry.getLastValue();
+            double[] steerTarget = steerTargetEntry.getLastValue();
+
+            if (robotBase instanceof FtcSwerveBase && steerAngle != null && steerTarget != null)
             {
                 FtcSwerveBase swerveDrive = (FtcSwerveBase) robotBase;
-                for (TrcMotor motor : swerveDrive.steerMotors)
+                for (int i = 0; i < swerveDrive.steerMotors.length; i++)
                 {
-                    dashboard.putNumber(motor.getName() + ".Angle", motor.getPosition()%360.0);
-                    dashboard.putNumber(motor.getName() + ".TargetAngle", motor.getPidTarget()%360.0);
+                    String motorName = swerveDrive.steerMotors[i].getName();
+                    dashboard.putNumber(motorName + ".Angle", steerAngle[i]%360.0);
+                    dashboard.putNumber(motorName + ".TargetAngle", steerTarget[i]%360.0);
                 }
                 dashboard.putNumber("SteerMinAngle", 0.0);
                 dashboard.putNumber("SteerMaxAngle", 360.0);

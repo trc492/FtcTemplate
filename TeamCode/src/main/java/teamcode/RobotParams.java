@@ -54,6 +54,9 @@ public class RobotParams
         public static RobotType robotType                       = RobotType.MecanumRobot;
         public static boolean inCompetition                     = false;
         public static boolean useTraceLog                       = true;
+        // Data log: the robot's numbers (subsystem state, poses) of each mode in a wpilog file next to the trace log,
+        // for graphing in AdvantageScope.
+        public static boolean useDataLog                        = true;
         public static boolean useLoopPerformanceMonitor         = true;
         public static boolean useBatteryMonitor                 = false;
         // Driver feedback
