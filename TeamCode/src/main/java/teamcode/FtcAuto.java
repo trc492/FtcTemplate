@@ -402,7 +402,7 @@ public class FtcAuto extends FtcOpMode
     public void startMode(TrcRobot.RunMode prevMode, TrcRobot.RunMode nextMode)
     {
         robot.globalTracer.traceInfo(
-            moduleName, "***** Starting autonomous: " + TrcTimer.getCurrentTimeString() + " *****");
+            moduleName, "***** Starting autonomous: " + TrcTimer.getEpochTimeString() + " *****");
         robot.globalTracer.logInfo(moduleName, "MatchInfo", Robot.matchInfo.toString());
         robot.globalTracer.logInfo(moduleName, "AutoChoices", autoChoices.toString());
         robot.dashboard.clearDisplay();
@@ -462,7 +462,7 @@ public class FtcAuto extends FtcOpMode
         robot.stopMode(prevMode);
 
         robot.globalTracer.traceInfo(
-            moduleName, "***** Stopping autonomous: " + TrcTimer.getCurrentTimeString() + " *****");
+            moduleName, "***** Stopping autonomous: " + TrcTimer.getEpochTimeString() + " *****");
         printPerformanceMetrics();
 
         // Rename the log with the match start timestamp (FtcOpMode marks the mode start) instead of the Init timestamp,
