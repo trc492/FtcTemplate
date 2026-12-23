@@ -158,8 +158,11 @@ public class TuneHelper
 
         public final String tuneItemName;
         private final String manualItemName;
-        private final CmdMechanismCharacterization charCmd;
+        private final TrcMotor motor;
         private final CmdMechanismCharacterization.Params charParams;
+        // Created on the first start, so a subsystem that is never characterized doesn't carry the command (and its
+        // sample buffer, allocated by setParams).
+        private CmdMechanismCharacterization charCmd = null;
         private final TrcDbgTrace tracer;
         // True from start until the result is handled by checkFinished.
         private boolean running = false;
@@ -178,7 +181,7 @@ public class TuneHelper
         {
             this.tuneItemName = tuneItemName;
             this.manualItemName = manualItemName;
-            this.charCmd = new CmdMechanismCharacterization(tuneItemName, motor);
+            this.motor = motor;
             this.charParams = charParams;
             this.tracer = new TrcDbgTrace();
         }   //CharacterizationItem
@@ -194,6 +197,10 @@ public class TuneHelper
             }
             else
             {
+                if (charCmd == null)
+                {
+                    charCmd = new CmdMechanismCharacterization(tuneItemName, motor);
+                }
                 charCmd.setParams(charParams);
                 // Once started, TrcCommand runs it: nothing here drives it.
                 charCmd.start();
@@ -222,7 +229,7 @@ public class TuneHelper
          */
         public boolean isActive()
         {
-            return charCmd.isActive();
+            return charCmd != null && charCmd.isActive();
         }   //isActive
 
         /**
@@ -247,14 +254,14 @@ public class TuneHelper
         }   //stopActive
 
         /**
-         * This method displays the characterization status on the Dashboard.
+         * This method displays the characterization status on the Dashboard (nothing before the first start).
          *
          * @param lineNum specifies the first Dashboard line to use.
          * @return next available Dashboard line.
          */
         public int displayStatus(int lineNum)
         {
-            return charCmd.displayStatus(lineNum);
+            return charCmd != null? charCmd.displayStatus(lineNum): lineNum;
         }   //displayStatus
 
         /**
@@ -264,7 +271,7 @@ public class TuneHelper
          */
         public void checkFinished()
         {
-            if (running && !charCmd.isActive())
+            if (running && !isActive())
             {
                 running = false;
                 if (activeItem == this)
@@ -287,7 +294,8 @@ public class TuneHelper
 
         /**
          * This method loads the manual tune item (its configured parameters go to the Dashboard), then replaces its
-         * gains with the fitted ones: kS, kV, kA, and the feedback gains (velocity kP, or position kP and kD).
+         * gains with the fitted ones: kS, kV, kA, kG for an elevator or arm, and the feedback gains (velocity kP, or
+         * position kP and kD).
          */
         private void loadResult()
         {
@@ -309,6 +317,11 @@ public class TuneHelper
             Dashboard.TuneSubsystem.ffCoeffs.kS = fit.kS;
             Dashboard.TuneSubsystem.ffCoeffs.kV = fit.kV;
             Dashboard.TuneSubsystem.ffCoeffs.kA = fit.kA;
+            if (charParams.hasGravity())
+            {
+                // Elevator or arm: kG (same units as kS/kV/kA), applied by the subsystem as kG*g.
+                Dashboard.TuneSubsystem.gravityPower = fit.kG;
+            }
             // The gains are in volts unless the fit used power (e.g. a CR servo).
             Dashboard.TuneSubsystem.voltageGain = !charParams.powerModel;
             FtcDashboard.getInstance().updateFtcDashboardConfig();

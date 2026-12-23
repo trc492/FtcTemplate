@@ -35,6 +35,7 @@ import ftclib.driverio.FtcMenu;
 import ftclib.driverio.FtcValueMenu;
 import ftclib.vision.FtcVisionManager.VisionJob;
 import teamcode.subsystems.DriveBase;
+import teamcode.subsystems.TuneHelper;
 import teamcode.vision.Vision;
 import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
@@ -421,6 +422,16 @@ public class FtcTest extends FtcTeleOp
             if (pressed)
             {
                 TrcSubsystem.performTuneAction(TrcSubsystem.TuneAction.Stop, DriveBase.TUNE_CHARACTERIZE_NAME);
+            }
+            return;
+        }
+
+        if (testChoices.test == Test.TuneSubsystem && TuneHelper.CharacterizationItem.isAnyActive())
+        {
+            // Same for a subsystem's characterization (TuneHelper): any driver button stops it.
+            if (pressed)
+            {
+                TuneHelper.CharacterizationItem.stopActive();
             }
             return;
         }
