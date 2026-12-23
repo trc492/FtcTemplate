@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -24,8 +24,17 @@ package teamcode;
 
 import android.annotation.SuppressLint;
 
+import androidx.annotation.NonNull;
+
+import com.acmerobotics.dashboard.config.Config;
+
+import java.util.Arrays;
+
+import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.DriveBase.RobotType;
+import trclib.drivebase.TrcDriveBase;
 import trclib.pathdrive.TrcPose2D;
+import trclib.pathdrive.TrcPose3D;
 
 /**
  * This class contains robot constants and parameters.
@@ -38,55 +47,69 @@ public class RobotParams
      * subsystems, one can test the rest of the robot without the fear of code crashing when some subsystems are not
      * found.
      */
+    @Config
     public static class Preferences
     {
         // Global config
-        public static final RobotType robotType                 = RobotType.MecanumRobot;
-        public static final boolean inCompetition               = false;
-        public static final boolean useTraceLog                 = true;
-        public static final boolean useLoopPerformanceMonitor   = true;
-        public static final boolean useBatteryMonitor           = false;
+        public static RobotType robotType                       = RobotType.MecanumRobot;
+        public static boolean inCompetition                     = false;
+        public static boolean useTraceLog                       = true;
+        // Data log: the robot's numbers (subsystem state, poses) of each mode in a wpilog file next to the trace log,
+        // for graphing in AdvantageScope.
+        public static boolean useDataLog                        = true;
+        public static boolean useLoopPerformanceMonitor         = true;
+        public static boolean useBatteryMonitor                 = false;
         // Driver feedback
         // Status Update: Dashboard Update may affect robot loop time, don't do it when in competition.
-        public static final boolean updateDashboard             = !inCompetition;   // Start up default value.
-        public static final boolean useLED                      = false;
-        public static final boolean useRumble                   = false;
+        public static boolean updateDashboard                   = !inCompetition;   // Start up default value.
+        public static boolean useLED                            = false;
+        public static boolean useRumble                         = false;
         // Vision
-        public static final boolean useVision                   = false;
-        public static final boolean showVisionStatus            = false;
-        public static final boolean visionRelocalizeEnabled     = false;
-        public static final boolean useLimelightVision          = false;
-        public static final boolean useWebCam                   = false;
-        public static final boolean useWebcamAprilTagVision     = false;
-        public static final boolean useWebcamColorBlobVision    = false;
-        public static final boolean useSolvePnp                 = false;
-        public static final boolean showVisionView              = false;    // For both HDMI and Dashboard
-        public static final boolean showVisionStat              = false;    // For HDMI
-        public static final boolean streamWebcamToDashboard     = false;
+        public static boolean useVision                         = false;
+        public static boolean debugVision                       = false;
+        public static boolean showVisionStatus                  = !inCompetition && debugVision;
+        public static boolean visionLocalizationEnabled         = false;
+        public static boolean useLimelightVision                = false;
+        public static boolean useCameraStreamProcessor          = !inCompetition && debugVision;
+        public static boolean useWebCam                         = false;
+        public static boolean lockWebcamFocus                   = false;
+        public static boolean useManualExposure                 = false;
+        public static boolean useSolvePnp                       = false;
+        // Vision view for both HDMI and Dashboard, vision stat for HDMI.
+        public static boolean showVisionView                    = !inCompetition && debugVision;
+        public static boolean showVisionStat                    = !inCompetition && debugVision;
+        public static boolean streamWebcamToDashboard           = !inCompetition && debugVision;
         // Subsystem Switches
-        public static final boolean useSubsystems               = true;
+        public static boolean useSubsystems                     = true;
         // Drive Base Subsystem
-        public static final boolean useDriveBase                = false;
-        public static final boolean showDriveBaseStatus         = false;
-        public static final boolean showPidDrive                = false;
-        public static final boolean showDriveBaseGraph          = false;
-        public static final boolean tuneDriveBase               = false;
+        public static boolean useDriveBase                      = false;
+        public static boolean debugDriveBase                    = false;
+        public static boolean showDriveBaseStatus               = !inCompetition && debugDriveBase;
+        public static boolean showDrivePid                      = false;
+        public static boolean showDriveBaseGraph                = false;
+        // goBILDA Pinpoint odometry only: check the Pinpoint heading against the Control Hub IMU, log drift, and
+        // optionally correct it.
+        public static boolean usePinpointHeadingCheck           = true;
+        public static boolean correctPinpointHeading            = false;
+        // Arm a OneShot vision relocalization when the Pinpoint heading drifts or the Pinpoint resets.
+        public static boolean relocalizeOnPinpointFault         = true;
         // Other Subsystems
-        public static final boolean useMotorArm                 = false;
-        public static final boolean useCrServoArm               = false;
-        public static final boolean useTelescopeArm             = false;
-        public static final boolean useElevator                 = false;
-        public static final boolean useTurret                   = false;
-        public static final boolean useIntake                   = false;
-        public static final boolean useShooter                  = false;
-        public static final boolean useDiffyWrist               = false;
-        public static final boolean useServoWrist               = false;
-        public static final boolean useServoExtender            = false;
-        public static final boolean useServoClaw                = false;
-        public static final boolean useLatch                    = false;
+        // Sample subsystems: turn on the ones the robot has (this sample code assumes one at a time, see FtcTeleOp).
+        public static boolean useMotorArm                       = false;
+        public static boolean useCrServoArm                     = false;
+        public static boolean useTelescopeArm                   = false;
+        public static boolean useElevator                       = false;
+        public static boolean useTurret                         = false;
+        public static boolean useIntake                         = false;
+        public static boolean useShooter                        = false;
+        public static boolean useDiffyWrist                     = false;
+        public static boolean useServoWrist                     = false;
+        public static boolean useServoExtender                  = false;
+        public static boolean useServoClaw                      = false;
+        public static boolean useLatch                          = false;
         // Auto Tasks
-        public static final boolean useAutoShoot                = false;
-        public static final boolean useAutoPickup               = false;
+        public static boolean useAutoShoot                      = false;
+        public static boolean useAutoPickup                     = false;
     }   //class Preferences
 
     /**
@@ -100,8 +123,40 @@ public class RobotParams
         public static final String purePursuitPathFile1         = teamFolderPath + "/PurePursuitPath1.csv";
         public static final String purePursuitPathFile2         = teamFolderPath + "/PurePursuitPath2.csv";
         public static final String steerZeroCalFile             = teamFolderPath + "/SteerZeroCalibration.txt";
-        public static final double ROBOT_LENGTH                 = 18.0;     //inches
-        public static final double ROBOT_WIDTH                  = 18.0;     //inches
+        public static final TrcDriveBase.BaseParams baseParams  = getRobotBaseParams();
+
+        /**
+         * This method is called to fetch the robot base params according to RobotType.
+         *
+         * @return selected robot base params
+         */
+        private static TrcDriveBase.BaseParams getRobotBaseParams()
+        {
+            TrcDriveBase.BaseParams baseParams;
+
+            switch (RobotParams.Preferences.robotType)
+            {
+                case SwerveRobot:
+                    baseParams = DriveBase.SwerveRobotInfo.baseParams;
+                    break;
+
+                case MecanumRobot:
+                    baseParams = DriveBase.MecanumRobotInfo.baseParams;
+                    break;
+
+                case DifferentialRobot:
+                    baseParams = DriveBase.DifferentialRobotInfo.baseParams;
+                    break;
+
+                case VisionOnly:
+                default:
+                    // Creates an empty BaseParams so that code that access it won't get a null pointer.
+                    baseParams = new TrcDriveBase.BaseParams();
+                    break;
+            }
+
+            return baseParams;
+        }   //getRobotBaseParams
     }   //class Robot
 
     /**
@@ -117,33 +172,141 @@ public class RobotParams
         public static final double PARKING_TIME                 = 10.0;
         public static final double ENDGAME_THRESHOLD            = TELEOP_PERIOD - PARKING_TIME;
         //
-        // AprilTag locations.
+        // AprilTag locations. Vision computes the robot field pose from the field pose of the detected single
+        // AprilTag (by ID) or AprilTag cluster (by name). A season may have single AprilTags, clusters or both. Fill
+        // in the season's values (the values below are samples). The field pose pitch and roll are the tag's
+        // mounting angles (0 for a vertical tag), used to reject mirror image pose solutions.
         //
-        public static final TrcPose2D[] aprilTagPoses           = new TrcPose2D[]
+        public static class AprilTagPose
         {
-            new TrcPose2D(0.0, 0.0, 0.0),   // TagId 1
-            new TrcPose2D(0.0, 0.0, 0.0),   // TagId 2
-            new TrcPose2D(0.0, 0.0, 0.0),   // TagId 3
-            new TrcPose2D(0.0, 0.0, 0.0)    // TagId 4
-        };
+            public final int id;
+            public final TrcPose3D fieldPose;
+
+            /**
+             * Constructor: Creates an instance of the object.
+             *
+             * @param id specifies the AprilTag ID.
+             * @param fieldPose specifies the AprilTag field pose.
+             */
+            public AprilTagPose(int id, TrcPose3D fieldPose)
+            {
+                this.id = id;
+                this.fieldPose = fieldPose;
+            }   //AprilTagPose
+
+            /**
+             * This method returns the string form of the object.
+             *
+             * @return string form of the object.
+             */
+            @NonNull
+            @Override
+            public String toString()
+            {
+                return "id=" + id + ", pose=" + fieldPose;
+            }   //toString
+        }   //class AprilTagPose
+
+        public static class AprilTagCluster
+        {
+            public final String name;
+            public final TrcPose3D fieldPose;
+            public final int[] aprilTagIds;
+
+            /**
+             * Constructor: Creates an instance of the object.
+             *
+             * @param name specifies the cluster name.
+             * @param fieldPose specifies the cluster field pose.
+             * @param aprilTagIds specifies the IDs of the AprilTags in the cluster.
+             */
+            public AprilTagCluster(String name, TrcPose3D fieldPose, int... aprilTagIds)
+            {
+                this.name = name;
+                this.fieldPose = fieldPose;
+                this.aprilTagIds = aprilTagIds;
+            }   //AprilTagCluster
+
+            /**
+             * This method returns the string form of the object.
+             *
+             * @return string form of the object.
+             */
+            @NonNull
+            @Override
+            public String toString()
+            {
+                return "name=" + name + ", pose=" + fieldPose + ", aprilTagIds=" + Arrays.toString(aprilTagIds);
+            }   //toString
+        }   //class AprilTagCluster
+
         public static final int BLUE_APRILTAG_ID                = 20;
         public static final int RED_APRILTAG_ID                 = 24;
+        public static final AprilTagPose[] aprilTagPoses        =
+        {
+            new AprilTagPose(BLUE_APRILTAG_ID, new TrcPose3D(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)),
+            new AprilTagPose(RED_APRILTAG_ID, new TrcPose3D(0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        };
+        public static final AprilTagCluster[] aprilTagClusters  = {};
+        // What vision localization looks for: single AprilTags (null for any) or AprilTag clusters (null for any).
+        public static final boolean LOCALIZE_ON_CLUSTERS        = false;
+        public static final int[] localizationAprilTagIds       = null;
+        public static final String[] localizationClusterNames   = null;
+
+        /**
+         * This method returns the field pose of the single AprilTag with the given ID.
+         *
+         * @param aprilTagId specifies the AprilTag ID.
+         * @return AprilTag field pose, null if not found.
+         */
+        public static TrcPose3D getAprilTagFieldPose(int aprilTagId)
+        {
+            TrcPose3D fieldPose = null;
+
+            for (AprilTagPose aprilTagPose: aprilTagPoses)
+            {
+                if (aprilTagPose.id == aprilTagId)
+                {
+                    fieldPose = aprilTagPose.fieldPose;
+                    break;
+                }
+            }
+
+            return fieldPose;
+        }   //getAprilTagFieldPose
+
+        /**
+         * This method returns the field pose of the AprilTag cluster with the given name.
+         *
+         * @param clusterName specifies the cluster name.
+         * @return cluster field pose, null if not found.
+         */
+        public static TrcPose3D getAprilTagClusterFieldPose(String clusterName)
+        {
+            TrcPose3D fieldPose = null;
+
+            for (AprilTagCluster cluster: aprilTagClusters)
+            {
+                if (cluster.name.equals(clusterName))
+                {
+                    fieldPose = cluster.fieldPose;
+                    break;
+                }
+            }
+
+            return fieldPose;
+        }   //getAprilTagClusterFieldPose
         //
         // Robot starting locations.
         //
-        public static final double STARTPOS_X                       = 1.5 * Field.fullTileInches;
-        public static final double STARTPOS_Y                       = Field.halfFieldInches - Robot.ROBOT_LENGTH/2.0;
-        public static final TrcPose2D STARTPOSE_BLUE_LEFT           = new TrcPose2D(STARTPOS_X, STARTPOS_Y, 180.0);
-        public static final TrcPose2D STARTPOSE_BLUE_RIGHT          = new TrcPose2D(-STARTPOS_X, STARTPOS_Y, 180.0);
+        public static final double STARTPOS_X                       =
+            Field.halfFieldInches - Robot.baseParams.robotLength/2.0;
+        public static final double STARTPOS_Y                       = 1.5 * Field.fullTileInches;
+        public static final TrcPose2D STARTPOSE_BLUE_LEFT           = new TrcPose2D(STARTPOS_X, -STARTPOS_Y, 180.0);
+        public static final TrcPose2D STARTPOSE_BLUE_RIGHT          = new TrcPose2D(STARTPOS_X, STARTPOS_Y, 180.0);
         //
         // Game element locations.
         //
-        public static final TrcPose2D BLUE_PICKUP_POSE          =
-            new TrcPose2D(0.0, 36.0, 0.0);
-        public static final TrcPose2D RED_GOAL_POSE             =
-            new TrcPose2D(-Field.halfFieldInches, Field.halfFieldInches, 0.0);
-        public static final TrcPose2D BLUE_GOAL_POSE            =
-            new TrcPose2D(-Field.halfFieldInches, -Field.halfFieldInches, 0.0);
     }   //class Game
 
     /**
@@ -183,6 +346,10 @@ public class RobotParams
         public static final double GOBILDA_1150_ENC_PPR         = ((1.0+(46.0/11.0))*28.0);
         public static final double GOBILDA_1150_MAX_RPM         = 1150.0;
         public static final double GOBILDA_1150_MAX_VEL_PPS     = GOBILDA_1150_ENC_PPR*GOBILDA_1150_MAX_RPM/60.0;
+        //https://www.gobilda.com/5000-series-12vdc-motor/
+        public static final double GOBILDA_5000_ENC_PPR         = 28.0;
+        public static final double GOBILDA_5000_MAX_RPM         = 5800.0;
+        public static final double GOBILDA_5000_MAX_VEL_PPS     = GOBILDA_5000_ENC_PPR*GOBILDA_5000_MAX_RPM/60.0;
         //https://www.revrobotics.com/rev-41-1300/
         public static final double REV_COREHEX_ENC_PPR          = 288.0;
         public static final double REV_COREHEX_MAX_RPM          = 125.0;

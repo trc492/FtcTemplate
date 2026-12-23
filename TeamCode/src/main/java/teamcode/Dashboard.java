@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Titan Robotics Club (http://www.titanrobotics.com)
+ * Copyright (c) 2026 Titan Robotics Club (http://www.titanrobotics.com)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -24,7 +24,6 @@ package teamcode;
 
 import com.acmerobotics.dashboard.config.Config;
 
-import teamcode.subsystems.DriveBase;
 import teamcode.vision.Vision;
 import trclib.controller.TrcPidController;
 import trclib.drivebase.TrcDriveBase;
@@ -36,18 +35,23 @@ import trclib.vision.TrcOpenCvColorBlobPipeline;
  */
 public class Dashboard
 {
+    // Dashboard graph keys for tuning (see TrcSubsystem tuning).
+    public static final String TUNE_TARGET = "TuneTarget";
+    public static final String TUNE_INPUT = "TuneInput";
+    public static final String INPUT_RANGE_LOW = "InputRangeLow";
+
     @Config
     public static class DashboardParams
     {
         public static boolean updateDashboardEnabled = RobotParams.Preferences.updateDashboard;
-        public static FtcAuto.Alliance alliance = FtcAuto.Alliance.Blue;
+        public static Robot.Alliance alliance = Robot.Alliance.Blue;
         public static FtcAuto.AutoChoices autoChoices = FtcAuto.autoChoices;
     }   //class DashboardParams
 
     @Config
     public static class SubsystemDrivebase
     {
-        public static TrcDriveBase.BaseParams driveBaseParams = DriveBase.MecanumRobotInfo.baseParams;
+        public static TrcDriveBase.BaseParams driveBaseParams = RobotParams.Robot.baseParams;
         public static TrcGameController.DriveMode driveMode = TrcGameController.DriveMode.Arcade;
         public static TrcDriveBase.DriveOrientation driveOrientation  = TrcDriveBase.DriveOrientation.Robot;
         public static double driveSlowScale = 0.3;
@@ -66,20 +70,27 @@ public class Dashboard
     public static class TuneSubsystem
     {
         public static String subsystemName = "";
-        public static TrcPidController.PidCoefficients pidCoeffs = null;
+        public static TrcPidController.PidCoefficients pidCoeffs =
+            new TrcPidController.PidCoefficients(0.0, 0.0, 0.0, 0.0, 0.0);
+        // Feedforward kS, kV, kA; voltageGain: the gains are in volts (scaled by the battery voltage), not power;
+        // staticFrictionRamp: position error range over which kS is phased in past the hold deadband.
+        public static TrcPidController.FFCoefficients ffCoeffs = new TrcPidController.FFCoefficients(0.0, 0.0, 0.0);
+        public static boolean voltageGain = false;
+        public static double staticFrictionRamp = 0.0;
         public static double pidTolerance = 0.0;
         public static boolean useSoftwarePid = false;
         public static double gravityPower = 0.0;
-        public static double input = 0.0;
         public static double target = 0.0;
     }   //class TuneSubsystem
 
     @Config
-    public static class TuneShootTable
+    public static class DriveCharacterization
     {
-        public static double targetDistance = 0.0;
-        public static double shootMotor1Velocity = 2000.0;  // in RPM
-        public static double panAngle = 0.0;                // in degrees
-        public static double tiltAngle = 26.0;              // in degrees
-    }   //class TuneShootTable
+        // The clear test area: the robot starts with its back against one end (e.g. a wall), centered on the width,
+        // facing down the length. The length is the longer side.
+        public static double testAreaLength = 0.0;          //in inches
+        public static double testAreaWidth = 0.0;           //in inches
+        public static double wheelPosScale = 0.0;           //in inches per encoder count, 0 if motors report inches
+        public static double minBatteryVoltage = 12.0;      //in volts, resting voltage at which batteries are swapped
+    }   //class DriveCharacterization
 }   //class Dashboard

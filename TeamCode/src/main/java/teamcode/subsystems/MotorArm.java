@@ -27,50 +27,83 @@ import ftclib.motor.FtcMotorActuator;
 import ftclib.motor.FtcMotorActuator.MotorType;
 import teamcode.Dashboard;
 import teamcode.RobotParams;
+import trclib.command.CmdMechanismCharacterization;
 import trclib.controller.TrcPidController;
 import trclib.motor.TrcMotor;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
+import trclib.robotcore.TrcRobot;
 import trclib.subsystem.TrcSubsystem;
 
 /**
- * This class implements an Arm Subsystem. This implementation consists of a motor with built-in encoder. It does
- * not have any limit switches, so it is using motor stall detection to zero calibrate the built-in relative encoder.
- * It supports gravity compensation by computing the power required to hold the arm at its current angle.
+ * This class implements an Arm Subsystem: a motor turns the arm, with its built-in encoder measuring the arm angle.
+ * Without a lower limit switch or an absolute encoder, it zero calibrates the built-in relative encoder by stalling
+ * the arm against its lower end. It holds the arm against gravity by adding a gravity compensation that depends on the
+ * arm angle: kG times cos(angle from horizontal).
+ * <p>
+ * Options (switches in Params): a second motor (follower), lower and upper limit switches, an absolute encoder on the
+ * arm. Turn on the ones the robot has and delete the code of the ones it never will; a switch that stays can turn a
+ * feature off while its hardware isn't built yet or while debugging, and the arm still works without it.
+ * </p>
+ * <p>
+ * Tuning (FtcTest Tune Subsystem): the tune item PRIMARY_MOTOR_NAME tunes the arm's position PID, feedforward and
+ * gravity compensation. AltFunc+Start loads the configured values to the Dashboard, Start button moves the arm to the
+ * Dashboard target with the Dashboard values, DpadUp/DpadDown step through the presets, Back button stops it. The
+ * tune item TUNE_CHARACTERIZE_NAME characterizes the arm (CmdMechanismCharacterization, Arm): Start button runs it
+ * over the arm's travel, Back button (or any driver button) stops it. A usable result is loaded into the
+ * PRIMARY_MOTOR_NAME tune item (kS, kV, kA, kG, kP, kD on the Dashboard), so Start button on that item tries it;
+ * copy the values into Params once they work.
+ * </p>
  */
 public class MotorArm extends TrcSubsystem<MotorArm.Action>
 {
     public static final String SUBSYSTEM_NAME = "MotorArm";
-    private static final boolean NEED_ZERO_CAL = true;
+    public static final String TUNE_CHARACTERIZE_NAME = SUBSYSTEM_NAME + ".Characterize";
+    // An absolute encoder knows the arm angle at power up: no zero calibration needed.
+    private static final boolean NEED_ZERO_CAL = !Params.HAS_ABSOLUTE_ENCODER;
 
     public static final class Params
     {
+        // Second motor driving the arm together with the first (it follows the first).
         private static final boolean HAS_TWO_MOTORS             = false;
+        // Limit switch at the lower end of the arm: zero calibration stops on it instead of on a motor stall.
         private static final boolean HAS_LOWER_LIMIT_SWITCH     = false;
+        // Limit switch at the upper end of the arm: the arm stops there.
         private static final boolean HAS_UPPER_LIMIT_SWITCH     = false;
+        // Absolute encoder on the arm axle (analog, e.g. a REV Through Bore in absolute mode): it measures the arm
+        // angle instead of the motor encoder, and knows it at power up (no zero calibration).
+        private static final boolean HAS_ABSOLUTE_ENCODER       = false;
 
         public static final MotorType MOTOR_TYPE                = MotorType.DcMotor;
+        public static final boolean MOTOR_VOLTCOMP_ENABLED      = true;
+        public static final boolean MOTOR_BRAKE_ENABLED         = true;
 
         public static final String PRIMARY_MOTOR_NAME           = SUBSYSTEM_NAME + ".primary";
         public static final boolean PRIMARY_MOTOR_INVERTED      = true;
-        public static final boolean PRIMARY_MOTOR_VOLTCOMP_ENABLED = true;
-        public static final boolean PRIMARY_MOTOR_BRAKE_ENABLED = true;
 
+        // HAS_TWO_MOTORS only.
         public static final String FOLLOWER_MOTOR_NAME          = SUBSYSTEM_NAME + ".follower";
         public static final boolean FOLLOWER_MOTOR_INVERTED     = true;
-        public static final boolean FOLLOWER_MOTOR_VOLTCOMP_ENABLED = true;
-        public static final boolean FOLLOWER_MOTOR_BRAKE_ENABLED= true;
 
+        // HAS_LOWER_LIMIT_SWITCH only.
         public static final String LOWER_LIMIT_SWITCH_NAME      = SUBSYSTEM_NAME + ".lowerLimit";
         public static final boolean LOWER_LIMIT_SWITCH_INVERTED = false;
 
+        // HAS_UPPER_LIMIT_SWITCH only.
         public static final String UPPER_LIMIT_SWITCH_NAME      = SUBSYSTEM_NAME + ".upperLimit";
         public static final boolean UPPER_LIMIT_SWITCH_INVERTED = false;
 
-        public static final double POS_PID_TOLERANCE            = 1.0;
-        public static final boolean USE_SOFTWARE_PID            = true;
-        public static final TrcPidController.PidCoefficients posPidCoeffs =
-            new TrcPidController.PidCoefficients(0.018, 0.0, 0.001, 0.0, 0.0);
+        // HAS_ABSOLUTE_ENCODER only: the encoder reads one turn as 0 to 1. ABS_ENC_ZERO_OFFSET is the reading with
+        // the arm resting at its lower end (POS_OFFSET degrees). Keep the arm's travel away from the encoder's wrap
+        // point (where the reading jumps from 1 to 0).
+        public static final String ABS_ENCODER_NAME             = SUBSYSTEM_NAME + ".absEncoder";
+        public static final boolean ABS_ENCODER_INVERTED        = false;
+        public static final double ABS_ENC_DEG_PER_UNIT         = 360.0;
+        public static final double ABS_ENC_ZERO_OFFSET          = 0.0;
 
+        // Arm angle in degrees, 0 = straight down, 90 = horizontal (the arm may not reach either: the lower end is at
+        // POS_OFFSET).
+        // All the position values need to be determined for the subsystem and update posPresets accordingly.
         public static final double DEG_PER_COUNT                = 360.0 / RobotParams.MotorSpec.GOBILDA_312_ENC_PPR;
         public static final double POS_OFFSET                   = 39.0;
         public static final double MIN_POS                      = POS_OFFSET;
@@ -81,12 +114,24 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
         public static final double[] posPresets                 =
             {MIN_POS, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, MAX_POS};
 
+        public static final double POS_PID_TOLERANCE            = 1.0;
+        public static final boolean USE_SOFTWARE_PID            = true;
+        // Position PID; feedforward kS/kV/kA (in volts with voltage gain on) from tuning or characterization.
+        public static final TrcMotor.PidParams posPidParams = new TrcMotor.PidParams()
+            .setPidCoefficients(0.018, 0.0, 0.001, 0.0, 0.0)
+            .setFFCoefficients(0.0, 0.0, 0.0)
+            .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
+
         public static final double POWER_LIMIT                  = 0.25;
-        public static final double GRAVITY_COMP_POWER           = 0.161;
+        // Gravity compensation: GRAVITY_KG holds the arm horizontal (HORIZONTAL_POS); at another angle it is
+        // GRAVITY_KG*cos(angle - HORIZONTAL_POS). Same units as the feedforward: volts with voltage gain enabled in
+        // posPidParams, power otherwise. Characterization measures it.
+        public static final double HORIZONTAL_POS               = 90.0;
+        public static final double GRAVITY_KG                   = 0.161;
         public static final double ZERO_CAL_POWER               = -0.2;
         public static final double ZERO_CAL_TIMEOUT             = 0.0;
 
-        // Since we don't have lower limit switch, must enable Stall Protection to do zero calibration by stalling.
+        // Zero calibration by stalling (no lower limit switch, no absolute encoder) needs stall protection.
         public static final double STALL_MIN_POWER              = Math.abs(ZERO_CAL_POWER);
         public static final double STALL_TOLERANCE              = 0.1;
         public static final double STALL_TIMEOUT                = 0.1;
@@ -99,11 +144,22 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
         PresetPosDown
     }   //enum Action
 
+    // The arm's characterization parameters; getGravity also gives the gravity compensation's cos term.
+    private static final CmdMechanismCharacterization.Params charParams =
+        CmdMechanismCharacterization.Params.forArm(Params.MIN_POS, Params.MAX_POS, Params.HORIZONTAL_POS)
+            .setMaxPower(Params.POWER_LIMIT);
+
     private final FtcDashboard dashboard;
     private final TrcMotor motor;
-    private String tuneSubsystemName = null;
-    private Double tuneGravityCompPower = null;
+    private final TuneHelper.CharacterizationItem charItem;
+    // Gravity compensation kG from the Dashboard while tuning, null to use the configured one.
+    private Double tuneGravityKg = null;
     private double prevArmPower = 0.0;
+    // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
+    private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
+    private final TrcDataLog.DoubleEntry currentEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/current", "A");
+    private final TrcDataLog.DoubleEntry posEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/pos", "deg");
+    private final TrcDataLog.DoubleEntry targetEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/target", "deg");
 
     /**
      * Constructor: Creates an instance of the object.
@@ -114,17 +170,31 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
 
         dashboard = FtcDashboard.getInstance();
         FtcMotorActuator.Params motorParams = new FtcMotorActuator.Params()
-            .setPrimaryMotor(
+            .setMotor(
                 Params.PRIMARY_MOTOR_NAME, Params.MOTOR_TYPE, Params.PRIMARY_MOTOR_INVERTED,
-                Params.PRIMARY_MOTOR_VOLTCOMP_ENABLED, Params.PRIMARY_MOTOR_BRAKE_ENABLED)
-            .setPositionScaleAndOffset(Params.DEG_PER_COUNT, Params.POS_OFFSET)
+                Params.MOTOR_VOLTCOMP_ENABLED, Params.MOTOR_BRAKE_ENABLED)
             .setPositionPresets(Params.POS_PRESET_TOLERANCE, Params.posPresets);
+
+        if (Params.HAS_ABSOLUTE_ENCODER)
+        {
+            // The absolute encoder measures the arm angle: its reading (0 to 1) is scaled to degrees, with the zero
+            // offset (the reading at the lower end) making the lower end POS_OFFSET.
+            motorParams
+                .setExternalEncoder(Params.ABS_ENCODER_NAME, Params.ABS_ENCODER_INVERTED, false)
+                .setPositionScaleAndOffset(
+                    Params.ABS_ENC_DEG_PER_UNIT, Params.POS_OFFSET, Params.ABS_ENC_ZERO_OFFSET);
+        }
+        else
+        {
+            // The motor encoder measures the arm angle, from the lower end found by zero calibration (POS_OFFSET).
+            motorParams.setPositionScaleAndOffset(Params.DEG_PER_COUNT, Params.POS_OFFSET);
+        }
 
         if (Params.HAS_TWO_MOTORS)
         {
             motorParams.addFollowerMotor(
                 Params.FOLLOWER_MOTOR_NAME, Params.MOTOR_TYPE, Params.FOLLOWER_MOTOR_INVERTED,
-                Params.FOLLOWER_MOTOR_VOLTCOMP_ENABLED, Params.FOLLOWER_MOTOR_BRAKE_ENABLED);
+                Params.MOTOR_VOLTCOMP_ENABLED, Params.MOTOR_BRAKE_ENABLED);
         }
 
         if (Params.HAS_LOWER_LIMIT_SWITCH)
@@ -138,20 +208,19 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
         }
 
         motor = new FtcMotorActuator(motorParams).getMotor();
-        motor.setPositionPidParameters(
-            new TrcMotor.PidParams()
-                .setPidCoefficients(Params.posPidCoeffs)
-                .setPidControlParams(Params.POS_PID_TOLERANCE, Params.USE_SOFTWARE_PID), null);
+        motor.setPositionPidParameters(Params.posPidParams, null);
         motor.setPositionPidPowerComp(this::getGravityComp);
 
-        if (!Params.HAS_LOWER_LIMIT_SWITCH)
+        if (!Params.HAS_LOWER_LIMIT_SWITCH && !Params.HAS_ABSOLUTE_ENCODER)
         {
-            // There is no lower limit switch, enable stall detection for zero calibration and soft limits for
-            // protection.
+            // Zero calibration stalls the arm against its lower end: stall protection detects that (and protects the
+            // motor), soft limits protect the arm.
             motor.setStallProtection(
                 Params.STALL_MIN_POWER, Params.STALL_TOLERANCE, Params.STALL_TIMEOUT, Params.STALL_RESET_TIMEOUT);
-            motor.setSoftPositionLimits(Params.MIN_POS, Params.MAX_POS, false);
         }
+        motor.setSoftPositionLimits(Params.MIN_POS, Params.MAX_POS, false);
+        charItem = new TuneHelper.CharacterizationItem(
+            TUNE_CHARACTERIZE_NAME, Params.PRIMARY_MOTOR_NAME, motor, charParams);
     }   //MotorArm
 
     /**
@@ -165,7 +234,8 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
     }   //getMotor
 
     /**
-     * This method calculates the power required to make the arm gravity neutral.
+     * This method calculates the power required to make the arm gravity neutral at its current angle: kG times
+     * cos(angle - HORIZONTAL_POS), converted from volts to power when the position PID uses voltage gain.
      *
      * @param motor specifies the motor for determining its gravity comp power.
      * @param currPower specifies the current applied PID power (not used).
@@ -173,8 +243,19 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
      */
     private double getGravityComp(TrcMotor motor, double currPower)
     {
-        double gravityCompPower = tuneGravityCompPower != null? tuneGravityCompPower: Params.GRAVITY_COMP_POWER;
-        return gravityCompPower * Math.sin(Math.toRadians(motor.getPosition()));
+        double kG = tuneGravityKg != null? tuneGravityKg: Params.GRAVITY_KG;
+        double gravityComp = kG*charParams.getGravity(motor.getPosition());
+        TrcMotor.PidParams pidParams = motor.getPositionPidParameters();
+
+        if (pidParams != null && pidParams.voltageGainEnabled)
+        {
+            // kG is in volts: divide by the battery voltage (nominal if the platform doesn't provide it).
+            Double batteryVoltage = TrcRobot.getBatteryVoltage();
+            gravityComp /= batteryVoltage != null && batteryVoltage > 1.0?
+                batteryVoltage: TrcPidController.DEF_NOMINAL_VOLTAGE;
+        }
+
+        return gravityComp;
     }   //getGravityComp
 
     //
@@ -187,6 +268,7 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
     @Override
     public void cancel()
     {
+        charItem.stop();
         motor.cancel();
     }   //cancel
 
@@ -227,11 +309,12 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
         {
             if (altFunc)
             {
-                // Manual override.
-                motor.setPower(power);
+                // Manual override: power within the power limit, no position limits or gravity compensation.
+                motor.setPower(power * Params.POWER_LIMIT);
             }
             else
             {
+                // The stick sets the speed, within the position limits and with gravity compensation.
                 motor.setPidPower(power, Params.POWER_LIMIT, Params.MIN_POS, Params.MAX_POS, true);
             }
             prevArmPower = power;
@@ -265,28 +348,50 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
     }   //subsystemAction
 
     /**
-     * This method is called to perform the subsystem tune action.
+     * This method is called to move the tune item after its tune parameters were applied from the Dashboard (except
+     * for Stop): GoToTarget moves the arm to the Dashboard target, NextTargetUp/NextTargetDown to the next preset,
+     * Stop stops it. For the characterization item, GoToTarget starts it and Stop stops it.
      *
-     * @param action specifies the subsystem tune action to perform.
-     * @param tuneSubsystemName specifies the subsystem object to tune.
+     * @param action specifies the tune action to perform.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void tuneSubsystem(TuneAction action, String tuneSubsystemName)
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        Double target = null;
-
-        if (tuneSubsystemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
+        if (tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
         {
-            target = action == TuneAction.SetNextTuneTargetUp?
-                motor.presetPositionUp(null, null): motor.presetPositionDown(null, null);
+            // Start button runs the characterization, Back button stops it; it has no targets.
+            if (action == TuneAction.GoToTarget)
+            {
+                charItem.start();
+            }
+            else if (action == TuneAction.Stop)
+            {
+                charItem.stop();
+            }
         }
-
-        if (target != null)
+        else if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
         {
-            Dashboard.TuneSubsystem.target = target;
+            switch (action)
+            {
+                case GoToTarget:
+                    motor.setPosition(Dashboard.TuneSubsystem.target);
+                    break;
+
+                case NextTargetUp:
+                case NextTargetDown:
+                    // Move to the next preset and show it on the Dashboard.
+                    TuneHelper.showTarget(
+                        action == TuneAction.NextTargetUp?
+                            motor.presetPositionUp(null, null): motor.presetPositionDown(null, null));
+                    break;
+
+                case Stop:
+                    motor.cancel();
+                    break;
+            }
             motor.tracer.traceInfo(
-                instanceName, "Tune %s %s: target=%.3f",
-                tuneSubsystemName, action == TuneAction.SetNextTuneTargetUp? "Up": "Down", target);
+                instanceName, "Tune %s: action=%s, target=%.3f", tuneItemName, action, Dashboard.TuneSubsystem.target);
         }
     }   //tuneSubsystem
 
@@ -300,7 +405,25 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
     }   //publishToDashboard
 
     /**
-     * This method update the dashboard with the subsystem status.
+     * This method appends the arm state to its data log entries. The current costs a hardware read (not in the bulk
+     * cache), so it is logged only on the slow loop.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        powerEntry.append(motor.getPower());
+        posEntry.append(motor.getPosition());
+        targetEntry.append(motor.getPidTarget());
+        if (slowLoop)
+        {
+            currentEntry.append(motor.getCurrent());
+        }
+    }   //updateDataLog
+
+    /**
+     * This method update the dashboard with the subsystem status, from the data log entries (updateDataLog).
      *
      * @param lineNum specifies the starting line number to print the subsystem status.
      * @param slowLoop specifies true if this is a slow loop, false otherwise.
@@ -313,59 +436,60 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
         {
             dashboard.displayPrintf(
                 lineNum++, "%s: power=%.3f, current=%.3f, pos=%.3f/%.3f",
-                SUBSYSTEM_NAME, motor.getPower(), motor.getCurrent(), motor.getPosition(), motor.getPidTarget());
+                SUBSYSTEM_NAME, powerEntry.getLastValue(), currentEntry.getLastValue(), posEntry.getLastValue(),
+                targetEntry.getLastValue());
         }
-        // The following entries need to be updated at fast rate for plotting graphs.
-        if (tuneSubsystemName != null && tuneSubsystemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
+        // Load the characterization result into the manual tune item once it ends.
+        charItem.checkFinished();
+        String tuneItemName = getTuneItemName();
+        if (tuneItemName != null)
         {
-            Dashboard.TuneSubsystem.input = motor.getPosition();
+            if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
+            {
+                // The tune graph needs the fast loop.
+                TuneHelper.updateGraph(Params.MIN_POS, targetEntry.getLastValue(), posEntry.getLastValue());
+            }
+            else if (slowLoop && tuneItemName.equalsIgnoreCase(TUNE_CHARACTERIZE_NAME))
+            {
+                lineNum = charItem.displayStatus(lineNum);
+            }
         }
 
         return lineNum;
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard.
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        if (subsystemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
+        if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
         {
-            Dashboard.TuneSubsystem.pidCoeffs = Params.posPidCoeffs;
-            Dashboard.TuneSubsystem.pidTolerance = Params.POS_PID_TOLERANCE;
-            Dashboard.TuneSubsystem.useSoftwarePid = Params.USE_SOFTWARE_PID;
-            Dashboard.TuneSubsystem.gravityPower = Params.GRAVITY_COMP_POWER;
-            Dashboard.TuneSubsystem.target = Params.MIN_POS;
+            TuneHelper.setDashboardParams(Params.posPidParams, Params.GRAVITY_KG, Params.MIN_POS);
+            TuneHelper.startGraph(Params.MIN_POS);
         }
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item. It doesn't move the item (see
+     * tuneSubsystem).
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard(String subsystemName)
+    public void updateParamsFromDashboard(String tuneItemName)
     {
-        tuneSubsystemName = null;
-        if (subsystemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
+        if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
         {
-            TrcMotor.PidParams pidParams = new TrcMotor.PidParams()
-                    .setPidCoefficients(Dashboard.TuneSubsystem.pidCoeffs)
-                    .setPidControlParams(
-                            Dashboard.TuneSubsystem.pidTolerance, Dashboard.TuneSubsystem.useSoftwarePid);
-            tuneGravityCompPower = Dashboard.TuneSubsystem.gravityPower;
+            TrcMotor.PidParams pidParams = TuneHelper.getDashboardPidParams();
+
             motor.setPositionPidParameters(pidParams, null);
-            motor.setPosition(Dashboard.TuneSubsystem.target);
+            tuneGravityKg = Dashboard.TuneSubsystem.gravityPower;
             motor.tracer.traceInfo(
-                    instanceName, "Tune %s: PidParams=%s, target=%.3f, GravityPower=%.3f",
-                    subsystemName, pidParams, Dashboard.TuneSubsystem.target, tuneGravityCompPower);
-            tuneSubsystemName = subsystemName;
+                instanceName, "Tune %s: pidParams=%s, gravityKg=%.3f", tuneItemName, pidParams, tuneGravityKg);
         }
     }   //updateParamsFromDashboard
 
