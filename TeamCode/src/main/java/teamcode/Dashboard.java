@@ -80,6 +80,14 @@ public class Dashboard
         public static double pidTolerance = 0.0;
         public static boolean useSoftwarePid = false;
         public static double gravityPower = 0.0;
+        // Motion profile (TrcTrapezoidProfile, profileMaxVel 0 for none): max velocity, acceleration and deceleration
+        // in the positive direction, then in the negative direction (decreasing position).
+        public static double profileMaxVel = 0.0;
+        public static double profileMaxAccel = 0.0;
+        public static double profileMaxDecel = 0.0;
+        public static double profileNegMaxVel = 0.0;
+        public static double profileNegMaxAccel = 0.0;
+        public static double profileNegMaxDecel = 0.0;
         public static double target = 0.0;
     }   //class TuneSubsystem
 
