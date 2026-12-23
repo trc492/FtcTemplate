@@ -24,8 +24,10 @@ package teamcode;
 
 import com.acmerobotics.dashboard.config.Config;
 
+import teamcode.subsystems.Shooter;
 import teamcode.vision.Vision;
 import trclib.controller.TrcPidController;
+import trclib.dataprocessor.TrcLookupTable;
 import trclib.drivebase.TrcDriveBase;
 import trclib.driverio.TrcGameController;
 import trclib.vision.TrcOpenCvColorBlobPipeline;
@@ -93,4 +95,29 @@ public class Dashboard
         public static double wheelPosScale = 0.0;           //in inches per encoder count, 0 if motors report inches
         public static double minBatteryVoltage = 12.0;      //in volts, resting voltage at which batteries are swapped
     }   //class DriveCharacterization
+
+    @Config
+    public static class SubsystemShooter
+    {
+        // Shoot table interpolation, shooting on the move, aiming by vision (else odometry), the AutoShoot aim
+        // timeout, bang-bang flywheel recovery after a shot, and metered feed (one element at a time, else
+        // continuous).
+        public static TrcLookupTable.Interpolation interpolation = TrcLookupTable.Interpolation.LinearInterpolation;
+        public static boolean useSOTM = true;
+        public static boolean aimByVision = false;
+        public static double autoShootAimTimeout = 1.5;     //in seconds
+        public static boolean useBangBang = true;
+        public static boolean useMeteredFeed = true;
+    }   //class SubsystemShooter
+
+    @Config
+    public static class TuneShootTable
+    {
+        // FtcTest Tune Shoot Table: targetDistance is shown (from the aimer), the rest is set for the test shots.
+        public static double targetDistance = 0.0;          //in inches
+        public static double shootMotor1Velocity = Shooter.ShootMotorParams.DEF_VEL;   //in RPM
+        public static double shootMotor2Velocity = Shooter.ShootMotorParams.DEF_VEL;   //in RPM, independent motor 2
+        public static double tiltAngle = Shooter.TiltMotorParams.MIN_POS;              //in degrees
+        public static boolean useMeteredFeed = false;       //true to test with the metered feed
+    }   //class TuneShootTable
 }   //class Dashboard

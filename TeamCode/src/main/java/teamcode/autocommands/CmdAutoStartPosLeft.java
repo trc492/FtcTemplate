@@ -22,21 +22,32 @@
 
 package teamcode.autocommands;
 
+import teamcode.Dashboard;
 import teamcode.FtcAuto.AutoChoices;
 import teamcode.Robot;
-import teamcode.RobotParams;
 import trclib.pathdrive.TrcPose2D;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcEvent;
-import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcStateMachine;
 import trclib.timer.TrcTimer;
 
 /**
- * This class implements an autonomous strategy.
+ * This class implements a sample autonomous strategy from the left start position:
+ * <ul>
+ *   <li>The robot starts where the target is in front of it, preloaded with game elements, and shoots them
+ *       (TaskAutoShoot).</li>
+ *   <li>It drives to a game element on the ground and picks it up (TaskAutoPickup, by vision if selected).</li>
+ *   <li>It drives back to the start position and shoots it.</li>
+ * </ul>
+ * Steps whose subsystem the robot doesn't have (no shooter, no intake) are skipped.
  */
-public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
+public class CmdAutoStartPosLeft extends TrcCommand
 {
     private static final String moduleName = CmdAutoStartPosLeft.class.getSimpleName();
+    // Where the game element to pick up is, for the blue alliance (adjusted for red), in inches (field frame).
+    private static final TrcPose2D BLUE_PICKUP_POSE = new TrcPose2D(-36.0, -24.0, 90.0);
+    private static final int PRELOADED_ELEMENTS = 3;
+    private static final double SHOOT_TIMEOUT = 5.0;    // in seconds
 
     private enum State
     {
@@ -54,7 +65,6 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
     private final TrcTimer timer;
     private final TrcEvent event;
     private final TrcStateMachine<State> sm;
-
     private TrcPose2D startPose = null;
 
     /**
@@ -65,6 +75,7 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
      */
     public CmdAutoStartPosLeft(Robot robot, AutoChoices autoChoices)
     {
+        super(moduleName);
         this.robot = robot;
         this.autoChoices = autoChoices;
 
@@ -74,56 +85,38 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
     }   //CmdAutoStartPosLeft
 
     //
-    // Implements the TrcRobot.RobotCommand interface.
+    // Implements the TrcCommand abstract methods.
     //
 
     /**
-     * This method starts the RobotCommand. It is called to set the state to start from the beginning. Typically,
-     * you will reset the state machine to the initial state and reset any timers used by the command.
+     * This method is called by start to set up the command to run from the beginning.
      */
     @Override
-    public void start()
+    protected void startCommand()
     {
         sm.start(State.START);
-    }   //start
+    }   //startCommand
 
     /**
-     * This method cancels the command if it is active.
+     * This method is called when the command is completed or canceled to stop it.
+     *
+     * @param completed specifies true if the command completed, false if it was canceled.
      */
     @Override
-    public void cancel()
+    protected void stopCommand(boolean completed)
     {
         timer.cancel();
         sm.stop();
-    }   //cancel
+    }   //stopCommand
 
     /**
-     * This method checks if the current RobotCommand  is running.
-     *
-     * @return true if the command is running, false otherwise.
-     */
-    @Override
-    public boolean isActive()
-    {
-        return sm.isEnabled();
-    }   //isActive
-
-    /**
-     * This method must be called periodically by the caller to drive the command sequence forward.
-     * The hypothetical autonomous is described as follows:
-     * - The robot starts at the location where an AprilTag is right in front of it.
-     * - The robot is preloaded with one ring and it will shoot the ring into the goal right above the ArpilTag.
-     * - The robot will then go to a location where there is a second ring on the ground.
-     * - The robot will pick up the ring on the ground.
-     * - The robot will go back to the location where it scored the preloaded ring.
-     * - The robot will shoot the picked up ring into the goal.
-     * - Done.
+     * This method is called periodically on the main robot thread to run the command sequence.
      *
      * @param elapsedTime specifies the elapsed time in seconds since the start of the robot mode.
      * @return true if the command sequence is completed, false otherwise.
      */
     @Override
-    public boolean cmdPeriodic(double elapsedTime)
+    protected boolean runCmdTask(double elapsedTime)
     {
         State state = sm.checkReadyAndGetState();
 
@@ -138,10 +131,10 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
             switch (state)
             {
                 case START:
-                    // Set robot location according to auto choices.
-                    robot.setRobotStartPosition(autoChoices);
+                    // The robot start position is set before the match (FtcAuto.autoInit) and refined by vision
+                    // localization until Start. Don't set it again here, it would undo the localization. Remember it
+                    // to come back to it.
                     startPose = robot.robotBase.driveBase.getFieldPosition();
-                    // Do delay if necessary.
                     if (autoChoices.startDelay > 0.0)
                     {
                         robot.globalTracer.traceInfo(moduleName, "***** Do delay " + autoChoices.startDelay + "s.");
@@ -155,9 +148,9 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
                     break;
 
                 case SCORE_PRELOAD:
-                    if (autoChoices.scorePreload)
+                    if (autoChoices.scorePreload && robot.autoShootTask != null)
                     {
-                        robot.autoShootTask.autoShoot(null, event, autoChoices.useVision, (int[]) null);
+                        robot.autoShootTask.autoShoot(null, event, PRELOADED_ELEMENTS, SHOOT_TIMEOUT);
                         sm.waitForEvents(State.GOTO_PICKUP_POS, event);
                     }
                     else
@@ -167,14 +160,22 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
                     break;
 
                 case GOTO_PICKUP_POS:
-                    robot.robotBase.purePursuitDrive.start(
-                        event, 0.0, false, null,
-                        robot.adjustPoseByAlliance(autoChoices.alliance, RobotParams.Game.BLUE_PICKUP_POSE));
-                    sm.waitForEvents(State.PICKUP_OBJECT, event);
+                    if (robot.autoPickupTask != null)
+                    {
+                        robot.robotBase.purePursuitDrive.start(
+                            event, 0.0, false, null,
+                            robot.adjustPoseByAlliance(Dashboard.DashboardParams.alliance, BLUE_PICKUP_POSE));
+                        sm.waitForEvents(State.PICKUP_OBJECT, event);
+                    }
+                    else
+                    {
+                        sm.setState(State.DONE);
+                    }
                     break;
 
                 case PICKUP_OBJECT:
-                    robot.autoPickupTask.autoPickup(null, event, autoChoices.alliance, autoChoices.useVision);
+                    robot.autoPickupTask.autoPickup(
+                        null, event, Dashboard.DashboardParams.alliance, autoChoices.useVision);
                     sm.waitForEvents(State.GOTO_START_POS, event);
                     break;
 
@@ -184,14 +185,21 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
                     break;
 
                 case SCORE_OBJECT:
-                    robot.autoShootTask.autoShoot(null, event, autoChoices.useVision, (int[]) null);
-                    sm.waitForEvents(State.DONE, event);
+                    if (robot.autoShootTask != null)
+                    {
+                        robot.autoShootTask.autoShoot(null, event, 1, SHOOT_TIMEOUT);
+                        sm.waitForEvents(State.DONE, event);
+                    }
+                    else
+                    {
+                        sm.setState(State.DONE);
+                    }
                     break;
 
                 case DONE:
                 default:
                     // We are done.
-                    cancel();
+                    sm.stop();
                     break;
             }
             robot.globalTracer.tracePostStateInfo(
@@ -200,6 +208,6 @@ public class CmdAutoStartPosLeft implements TrcRobot.RobotCommand
         }
 
         return !sm.isEnabled();
-    }   //cmdPeriodic
+    }   //runCmdTask
 
 }   //class CmdAutoStartPosLeft

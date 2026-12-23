@@ -35,14 +35,18 @@ import ftclib.driverio.FtcMenu;
 import ftclib.driverio.FtcValueMenu;
 import ftclib.vision.FtcVisionManager.VisionJob;
 import teamcode.subsystems.DriveBase;
+import teamcode.subsystems.Shooter;
 import teamcode.subsystems.TuneHelper;
 import teamcode.vision.Vision;
 import trclib.command.CmdDriveMotorsTest;
 import trclib.command.CmdDriveSpeedTest;
 import trclib.command.CmdTimedDrive;
 import trclib.drivebase.TrcDriveBase.MotorIndex;
+import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcRobot;
+import trclib.subsystem.TrcShootSequencer;
+import trclib.subsystem.TrcShooter.AimInfo;
 import trclib.subsystem.TrcSubsystem;
 import trclib.timer.TrcElapsedTimer;
 import trclib.vision.TrcVision;
@@ -56,6 +60,9 @@ import trclib.vision.TrcVision;
 public class FtcTest extends FtcTeleOp
 {
     private final String moduleName = getClass().getSimpleName();
+    // Tune Shoot Table: elements to shoot per A press and the shoot timeout in seconds.
+    private static final int TUNE_SHOOT_ELEMENTS = 3;
+    private static final double TUNE_SHOOT_TIMEOUT = 5.0;
     //
     // Tests.
     //
@@ -67,7 +74,8 @@ public class FtcTest extends FtcTeleOp
         XTimedDrive,
         YTimedDrive,
         TuneSubsystem,
-        VisionTest
+        VisionTest,
+        TuneShootTable
     }   //enum Test
 
     /**
@@ -109,6 +117,7 @@ public class FtcTest extends FtcTeleOp
             testMenu.addChoice("Y Timed drive", Test.YTimedDrive, false, timedDrivePowerMenu);
             testMenu.addChoice("Tune Subsystem", Test.TuneSubsystem, false);
             testMenu.addChoice("Vision test", Test.VisionTest, false);
+            testMenu.addChoice("Tune Shoot Table", Test.TuneShootTable, false);
         }   //createMenus
 
         /**
@@ -255,6 +264,19 @@ public class FtcTest extends FtcTeleOp
                     robot.vision.setCameraStreamEnabled(true);
                 }
                 break;
+
+            case TuneShootTable:
+                if (robot.shooterSubsystem != null)
+                {
+                    // Tracking would override the Dashboard values.
+                    robot.shooterSubsystem.disableTargetTracking();
+                    // The turret is aimed by hand while tuning (the table has no pan angle), so release its hold.
+                    if (robot.shooter.panMotor != null)
+                    {
+                        robot.shooter.panMotor.cancel();
+                    }
+                }
+                break;
         }
     }   //startMode
 
@@ -345,12 +367,28 @@ public class FtcTest extends FtcTeleOp
 
             default:
                 break;
+
+            case TuneShootTable:
+                if (robot.shooterSubsystem != null && slowPeriodicLoop)
+                {
+                    // Show the distance to the target, which is the shoot table's lookup key.
+                    TrcPose2D targetPose = robot.shooterSubsystem.getAimer().getShooterToTargetPose(
+                        Dashboard.SubsystemShooter.aimByVision);
+                    if (targetPose != null)
+                    {
+                        Dashboard.TuneShootTable.targetDistance = Math.hypot(targetPose.x, targetPose.y);
+                    }
+                    robot.dashboard.displayPrintf(
+                        lineNum++, "TargetDistance: %.1f in", Dashboard.TuneShootTable.targetDistance);
+                }
+                break;
         }
         //
         // Call super.runPeriodic only if you need TeleOp control of the robot for some tests.
         //
         if (testChoices.test == Test.SubsystemsTest || testChoices.test == Test.TuneSubsystem ||
-            testChoices.test == Test.VisionTest || testChoices.test == Test.DriveSpeedTest)
+            testChoices.test == Test.TuneShootTable || testChoices.test == Test.VisionTest ||
+            testChoices.test == Test.DriveSpeedTest)
         {
             super.periodic(elapsedTime, true);
         }
@@ -439,7 +477,38 @@ public class FtcTest extends FtcTeleOp
         switch (button)
         {
             case A:
-                if (testChoices.test == Test.VisionTest && robot.vision != null)
+                if (testChoices.test == Test.TuneShootTable && robot.shooterSubsystem != null)
+                {
+                    if (pressed)
+                    {
+                        // The aim finishes once on target, so use the flywheel target to check if it is spinning.
+                        if (robot.shooter.getShootMotor1TargetRPM() > 0.0)
+                        {
+                            if (robot.shooter.shootMotor1.isVelocityOnTarget())
+                            {
+                                // Shooter is up to speed, shoot.
+                                TrcShootSequencer.ShootRequest tuneShootRequest =
+                                    new TrcShootSequencer.ShootRequest(
+                                        TUNE_SHOOT_ELEMENTS, TUNE_SHOOT_TIMEOUT,
+                                        Dashboard.TuneShootTable.useMeteredFeed?
+                                            TrcShootSequencer.FeedMode.Metered:
+                                            TrcShootSequencer.FeedMode.Continuous);
+                                robot.shooterSubsystem.shoot(moduleName, null, tuneShootRequest);
+                            }
+                            else
+                            {
+                                robot.globalTracer.traceInfo(moduleName, "Shooter not up to speed yet.");
+                            }
+                        }
+                        else
+                        {
+                            robot.shooter.aimShooter(moduleName, getTuneShootAimInfo());
+                            robot.globalTracer.traceInfo(moduleName, "Shooter is not active, start it up and aim.");
+                        }
+                    }
+                    passToTeleOp = false;
+                }
+                else if (testChoices.test == Test.VisionTest && robot.vision != null)
                 {
                     // Release to run Vision Test, press to pause. This is useful to freeze the debug console so we
                     // can examine the data.
@@ -589,6 +658,24 @@ public class FtcTest extends FtcTeleOp
                     }
                     passToTeleOp = false;
                 }
+                else if (testChoices.test == Test.TuneShootTable && robot.shooterSubsystem != null)
+                {
+                    if (pressed)
+                    {
+                        if (!driverAltFunc)
+                        {
+                            // Apply the Dashboard flywheel velocity and tilt angle and spin up to aim.
+                            robot.shooter.aimShooter(moduleName, getTuneShootAimInfo());
+                        }
+                        else
+                        {
+                            // Shut down the shooter.
+                            robot.shooterSubsystem.cancelShootAction();
+                            robot.shooter.cancel(moduleName);
+                        }
+                    }
+                    passToTeleOp = false;
+                }
                 break;
 
             default:
@@ -602,6 +689,21 @@ public class FtcTest extends FtcTeleOp
             super.driverButtonEvent(button, pressed);
         }
     }   //driverButtonEvent
+
+    /**
+     * This method creates the aim info from the Tune Shoot Table Dashboard values. The pan angle is left out because
+     * the turret is aimed by hand while tuning. Flywheel 2 gets its own velocity only if it is not a follower.
+     *
+     * @return aim info for the shooter.
+     */
+    private AimInfo getTuneShootAimInfo()
+    {
+        return new AimInfo(
+            Dashboard.TuneShootTable.shootMotor1Velocity,
+            Shooter.hasIndependentShootMotor2()? Dashboard.TuneShootTable.shootMotor2Velocity: null,
+            null,
+            robot.shooter.tiltMotor != null? Dashboard.TuneShootTable.tiltAngle: null);
+    }   //getTuneShootAimInfo
 
     /**
      * This method is called when operator gamepad button event is detected.

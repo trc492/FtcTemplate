@@ -24,8 +24,6 @@ package teamcode.autotasks;
 
 import androidx.annotation.NonNull;
 
-import ftclib.vision.FtcLimelightVision;
-import teamcode.FtcAuto;
 import teamcode.Robot;
 import teamcode.indicators.LEDIndicator;
 import teamcode.vision.Vision;
@@ -36,10 +34,12 @@ import trclib.robotcore.TrcOwnershipMgr;
 import trclib.robotcore.TrcRobot;
 import trclib.robotcore.TrcTaskMgr;
 import trclib.timer.TrcTimer;
-import trclib.vision.TrcVisionTargetInfo;
+import trclib.vision.TrcVision;
 
 /**
- * This class implements auto-assist task.
+ * This class implements the auto pickup task: with vision, it finds the alliance's game element, drives to it facing
+ * it while the intake runs, and finishes when the intake has it (or the drive ends); without vision, it just runs the
+ * intake and the driver drives over the element.
  */
 public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
 {
@@ -55,10 +55,10 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
 
     private static class TaskParams
     {
-        FtcAuto.Alliance alliance;
+        Robot.Alliance alliance;
         boolean useVision;
 
-        TaskParams(FtcAuto.Alliance alliance, boolean useVision)
+        TaskParams(Robot.Alliance alliance, boolean useVision)
         {
             this.alliance = alliance;
             this.useVision = useVision;
@@ -77,7 +77,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
 
     private TaskParams taskParams = null;
     private Double visionExpiredTime = null;
-    private TrcPose2D objPose = null;
+    private TrcPose2D targetPose = null;
 
     /**
      * Constructor: Create an instance of the object.
@@ -86,7 +86,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
      */
     public TaskAutoPickup(Robot robot)
     {
-        super(moduleName, TrcTaskMgr.TaskType.POST_PERIODIC_TASK);
+        super(moduleName);
         this.robot = robot;
         this.pickupEvent = new TrcEvent(moduleName + ".pickupEvent");
         this.driveEvent = new TrcEvent(moduleName + ".driveEvent");
@@ -100,7 +100,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
      * @param alliance specifies the alliance color for vision processing.
      * @param useVision specifies true to use Vision, false otherwise.
      */
-    public void autoPickup(String owner, TrcEvent completionEvent, FtcAuto.Alliance alliance, boolean useVision)
+    public void autoPickup(String owner, TrcEvent completionEvent, Robot.Alliance alliance, boolean useVision)
     {
         taskParams = new TaskParams(alliance, useVision);
         tracer.traceInfo(
@@ -183,7 +183,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
     }   //stopSubsystems
 
     /**
-     * This methods is called periodically to run the auto-assist task.
+     * This method is called periodically to run the auto-assist task.
      *
      * @param owner specifies the owner that acquired the subsystem ownerships.
      * @param state specifies the current state of the task.
@@ -199,7 +199,7 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
         switch (state)
         {
             case START:
-                objPose = null;
+                targetPose = null;
                 if (!taskParams.useVision)
                 {
                     // Not using vision, just turn on intake and let the driver plow towards the object to pick it up
@@ -207,32 +207,33 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
                     tracer.traceInfo(moduleName, "***** Not using Vision, manual pickup.");
                     sm.setState(State.PICKUP_OBJ);
                 }
-                else if (robot.vision != null && robot.vision.limelightVision != null)
+                else if (robot.vision != null && robot.vision.hasVisionJob(null, Vision.VisionJob.GameElement))
                 {
-                    tracer.traceInfo(moduleName, "***** Using Limelight ColorBlob Vision.");
-                    robot.vision.setLimelightPipeline(Vision.LimelightPipelineType.ColorBlob);
+                    tracer.traceInfo(moduleName, "***** Using GameElement Vision.");
+                    robot.vision.setVisionJobEnabled(null, Vision.VisionJob.GameElement, true);
                     visionExpiredTime = null;
                     sm.setState(State.FIND_OBJ);
                 }
                 else
                 {
-                    tracer.traceInfo(moduleName, "***** Using ColorBlob Vision but Vision is not enabled.");
+                    tracer.traceInfo(moduleName, "***** Using GameElement Vision but Vision is not enabled.");
                     sm.setState(State.DONE);
                 }
                 break;
 
             case FIND_OBJ:
-                // Use vision to determine the appropriate object location.
-                TrcVisionTargetInfo<FtcLimelightVision.DetectedObject> object =
-                    robot.vision.getLimelightDetectedObject(
-                        FtcLimelightVision.ResultType.Python,
-                        taskParams.alliance == FtcAuto.Alliance.Red? LEDIndicator.RED_BLOB: LEDIndicator.BLUE_BLOB,
-                        null, -1);
-                if (object != null)
+                // Use vision to find the alliance's game element.
+                TrcVision.TargetInfo target = robot.vision.detectGameElement(
+                    null, null,
+                    taskParams.alliance == Robot.Alliance.Red?
+                        Vision.GameElementType.Red: Vision.GameElementType.Blue);
+                if (target != null)
                 {
-                    objPose = object.detectedObj.getObjectPose();
+                    // Drive to the object, turned to face it.
+                    TrcPose2D objPose = target.getTargetPose();
+                    targetPose = objPose != null? new TrcPose2D(objPose.x, objPose.y, target.getTargetBearing()): null;
                     tracer.traceInfo(
-                        moduleName, "***** Vision found object: objPose=" + objPose);
+                        moduleName, "***** Vision found object: objPose=" + targetPose);
                     sm.setState(State.PICKUP_OBJ);
                 }
                 else if (visionExpiredTime == null)
@@ -257,11 +258,11 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
                 TrcEvent ppEvent = null;
                 robot.intake.autoIntake(owner, pickupEvent, 0.0);
                 tracer.traceInfo(moduleName, "***** AutoIntakeForward");
-                if (objPose != null && robot.robotBase != null)
+                if (targetPose != null && robot.robotBase != null)
                 {
                     ppEvent = driveEvent;
-                    robot.robotBase.purePursuitDrive.start(owner, driveEvent, 0.0, true, null, objPose);
-                    tracer.traceInfo(moduleName, "***** Drive to object at " + objPose);
+                    robot.robotBase.purePursuitDrive.start(owner, driveEvent, 0.0, true, null, targetPose);
+                    tracer.traceInfo(moduleName, "***** Drive to object at " + targetPose);
                 }
                 sm.waitForEvents(State.DONE, false, pickupEvent, ppEvent);
                 break;
@@ -273,5 +274,5 @@ public class TaskAutoPickup extends TrcAutoTask<TaskAutoPickup.State>
                 break;
         }
     }   //runTaskState
- 
+
 }   //class TaskAutoPickup

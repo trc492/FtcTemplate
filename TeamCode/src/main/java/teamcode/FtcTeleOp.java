@@ -323,7 +323,7 @@ public class FtcTeleOp extends FtcOpMode
                     {
                         if (robot.autoShootTask != null)
                         {
-                            robot.shooterSubsystem.subsystemAction(Shooter.Action.ToggleAutoShoot, !driverAltFunc);
+                            robot.shooterSubsystem.subsystemAction(Shooter.Action.ToggleAutoShoot, null);
                         }
                         else
                         {

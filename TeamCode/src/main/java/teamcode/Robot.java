@@ -269,6 +269,11 @@ public class Robot extends FtcRobot
         {
             turretSubsystem.initAbsoluteEncoder();
         }
+        // And for the shooter's pan and tilt absolute encoders (it does nothing without them).
+        if (shooterSubsystem != null)
+        {
+            shooterSubsystem.initAbsoluteEncoders();
+        }
         // Enable AprilTag vision, which is required by Vision Localization.
         if (vision != null && vision.hasVisionJob(null, Vision.VisionJob.AprilTag))
         {
