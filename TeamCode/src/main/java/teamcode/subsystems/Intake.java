@@ -25,45 +25,82 @@ package teamcode.subsystems;
 import ftclib.driverio.FtcDashboard;
 import ftclib.motor.FtcMotorActuator.MotorType;
 import ftclib.subsystem.FtcRollerIntake;
-import teamcode.FtcAuto;
+import teamcode.Dashboard;
 import teamcode.Robot;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
+import trclib.sensor.TrcTriggerThresholdRange;
 import trclib.subsystem.TrcRollerIntake;
-import trclib.subsystem.TrcSubsystem;
 import trclib.subsystem.TrcRollerIntake.TriggerAction;
+import trclib.subsystem.TrcSubsystem;
 
 /**
- * This class implements an Intake Subsystem. This implementation consists of one or two motors and optionally a
- * front and/or back digital sensor(s) that can detect object entering/exiting the intake.
+ * This class implements an Intake Subsystem: one or two motors spin rollers that pull the game element in (intake) or
+ * push it out (eject). Sensors at the entry (front) and the exit (back) of the intake let it run by itself: sensor
+ * intake (ToggleSensorIntake) runs until the exit sensor sees the element. Manual intake (ToggleManualIntake) runs it
+ * until turned off. Auto pickup (ToggleAutoPickup) runs TaskAutoPickup (drive to the element, optionally by vision,
+ * and pick it up).
+ * <p>
+ * Options (switches in Params): a second motor (follower), and each sensor (FRONT_SENSOR, BACK_SENSOR: none, a
+ * digital input such as a beam break or a limit switch, or an analog input such as a distance sensor with a trigger
+ * range). Set the ones the robot has and delete the code of the ones it never will; a switch that stays can turn a
+ * feature off while its hardware isn't built yet or while debugging, and the intake still works without it (no sensor
+ * intake without the exit sensor).
+ * </p>
  */
 public class Intake extends TrcSubsystem<Intake.Action>
 {
     public static final String SUBSYSTEM_NAME = "Intake";
     private static final boolean NEED_ZERO_CAL = false;
 
+    /**
+     * This enum specifies an intake sensor.
+     */
+    public enum IntakeSensor
+    {
+        // No sensor.
+        None,
+        // Digital input (e.g. a beam break or a limit switch): active while the element is there.
+        DigitalInput,
+        // Analog input (e.g. an analog distance sensor): the element is there while the value stays in the trigger
+        // range for the settling time.
+        AnalogInput
+    }   //enum IntakeSensor
+
     public static final class Params
     {
+        // Second motor driving the rollers together with the first (it follows the first).
         private static final boolean HAS_TWO_MOTORS             = false;
-        private static final boolean HAS_FRONT_SENSOR           = false;
-        private static final boolean HAS_BACK_SENSOR            = true;
+        // Sensor at the entry of the intake: here it only reports (NoAction), e.g. to see an element arriving.
+        private static final IntakeSensor FRONT_SENSOR          = IntakeSensor.None;
+        // Sensor at the exit of the intake: sensor intake finishes when it sees the element (FinishOnTrigger).
+        private static final IntakeSensor BACK_SENSOR           = IntakeSensor.DigitalInput;
 
         public static final MotorType MOTOR_TYPE                = MotorType.DcMotor;
+        public static final boolean MOTOR_VOLTCOMP_ENABLED      = true;
+        public static final boolean MOTOR_BRAKE_ENABLED         = true;
 
         public static final String PRIMARY_MOTOR_NAME           = SUBSYSTEM_NAME + ".primary";
         public static final boolean PRIMARY_MOTOR_INVERTED      = true;
-        public static final boolean PRIMARY_MOTOR_VOLTCOMP_ENABLED = true;
-        public static final boolean PRIMARY_MOTOR_BRAKE_ENABLED = true;
 
+        // HAS_TWO_MOTORS only.
         public static final String FOLLOWER_MOTOR_NAME          = SUBSYSTEM_NAME + ".follower";
         public static final boolean FOLLOWER_MOTOR_INVERTED     = !PRIMARY_MOTOR_INVERTED;
-        public static final boolean FOLLOWER_MOTOR_VOLTCOMP_ENABLED = true;
-        public static final boolean FOLLOWER_MOTOR_BRAKE_ENABLED= true;
 
+        // FRONT_SENSOR other than None. DigitalInput: inverted if it reads false with the element there. AnalogInput:
+        // the element is there while the value stays between the thresholds for the settling time (seconds).
         public static final String FRONT_SENSOR_NAME            = SUBSYSTEM_NAME + ".frontSensor";
         public static final boolean FRONT_SENSOR_INVERTED       = false;
+        public static final double FRONT_LOWER_THRESHOLD        = 0.0;
+        public static final double FRONT_UPPER_THRESHOLD        = 2.0;
+        public static final double FRONT_SETTLING_TIME          = 0.05;
 
+        // BACK_SENSOR other than None (same as the front sensor).
         public static final String BACK_SENSOR_NAME             = SUBSYSTEM_NAME + ".backSensor";
         public static final boolean BACK_SENSOR_INVERTED        = false;
+        public static final double BACK_LOWER_THRESHOLD         = 0.0;
+        public static final double BACK_UPPER_THRESHOLD         = 2.0;
+        public static final double BACK_SETTLING_TIME           = 0.05;
 
         public static final double INTAKE_POWER                 = 1.0;  // Intake forward
         public static final double EJECT_POWER                  = 1.0;  // Eject forward
@@ -82,6 +119,10 @@ public class Intake extends TrcSubsystem<Intake.Action>
     private final Robot robot;
     private final FtcDashboard dashboard;
     private final TrcRollerIntake intake;
+    // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
+    private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
+    private final TrcDataLog.DoubleEntry currentEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/current", "A");
+    private final TrcDataLog.BooleanEntry hasObjectEntry = new TrcDataLog.BooleanEntry(SUBSYSTEM_NAME + "/hasObject");
 
     /**
      * Constructor: Creates an instance of the object.
@@ -97,7 +138,7 @@ public class Intake extends TrcSubsystem<Intake.Action>
         FtcRollerIntake.Params intakeParams = new FtcRollerIntake.Params()
             .setPrimaryMotor(
                 Params.PRIMARY_MOTOR_NAME, Params.MOTOR_TYPE, Params.PRIMARY_MOTOR_INVERTED,
-                Params.PRIMARY_MOTOR_VOLTCOMP_ENABLED, Params.PRIMARY_MOTOR_BRAKE_ENABLED)
+                Params.MOTOR_VOLTCOMP_ENABLED, Params.MOTOR_BRAKE_ENABLED)
             .setPowerLevels(Params.INTAKE_POWER, Params.EJECT_POWER, Params.RETAIN_POWER)
             .setFinishDelays(Params.INTAKE_FINISH_DELAY, Params.EJECT_FINISH_DELAY);
 
@@ -105,27 +146,72 @@ public class Intake extends TrcSubsystem<Intake.Action>
         {
             intakeParams.addFollowerMotor(
                 Params.FOLLOWER_MOTOR_NAME, Params.MOTOR_TYPE, Params.FOLLOWER_MOTOR_INVERTED,
-                Params.FOLLOWER_MOTOR_VOLTCOMP_ENABLED, Params.FOLLOWER_MOTOR_BRAKE_ENABLED);
+                Params.MOTOR_VOLTCOMP_ENABLED, Params.MOTOR_BRAKE_ENABLED);
         }
 
-        if (Params.HAS_FRONT_SENSOR)
+        switch (Params.FRONT_SENSOR)
         {
-            intakeParams.setFrontDigitalInputTrigger(
-                Params.FRONT_SENSOR_NAME, Params.FRONT_SENSOR_INVERTED, TriggerAction.NoAction, null, null, null);
+            case DigitalInput:
+                intakeParams.setFrontDigitalInputTrigger(
+                    Params.FRONT_SENSOR_NAME, Params.FRONT_SENSOR_INVERTED, TriggerAction.NoAction, null, null, null);
+                break;
+
+            case AnalogInput:
+                intakeParams.setFrontAnalogInputTrigger(
+                    Params.FRONT_SENSOR_NAME,
+                    createTriggerParams(
+                        Params.FRONT_LOWER_THRESHOLD, Params.FRONT_UPPER_THRESHOLD, Params.FRONT_SETTLING_TIME),
+                    TriggerAction.NoAction, null, null, null);
+                break;
+
+            case None:
+            default:
+                break;
         }
 
-        if (Params.HAS_BACK_SENSOR)
+        switch (Params.BACK_SENSOR)
         {
-            intakeParams.setBackDigitalInputTrigger(
-                Params.BACK_SENSOR_NAME, Params.BACK_SENSOR_INVERTED, TriggerAction.FinishOnTrigger, null, null, null);
+            case DigitalInput:
+                intakeParams.setBackDigitalInputTrigger(
+                    Params.BACK_SENSOR_NAME, Params.BACK_SENSOR_INVERTED, TriggerAction.FinishOnTrigger, null, null,
+                    null);
+                break;
+
+            case AnalogInput:
+                intakeParams.setBackAnalogInputTrigger(
+                    Params.BACK_SENSOR_NAME,
+                    createTriggerParams(
+                        Params.BACK_LOWER_THRESHOLD, Params.BACK_UPPER_THRESHOLD, Params.BACK_SETTLING_TIME),
+                    TriggerAction.FinishOnTrigger, null, null, null);
+                break;
+
+            case None:
+            default:
+                break;
         }
+
         intake = new FtcRollerIntake(SUBSYSTEM_NAME, intakeParams).getIntake();
     }   //Intake
 
     /**
-     * This method returns the created TrcRollerIntake.
+     * This method creates the trigger range of an analog sensor (AnalogInput): the element is there while the value
+     * stays between the thresholds for the settling time.
      *
-     * @return created Roller Intake.
+     * @param lowerThreshold specifies the lower threshold.
+     * @param upperThreshold specifies the upper threshold.
+     * @param settlingTime specifies the settling time in seconds.
+     * @return trigger parameters.
+     */
+    private static TrcTriggerThresholdRange.TriggerParams createTriggerParams(
+        double lowerThreshold, double upperThreshold, double settlingTime)
+    {
+        return new TrcTriggerThresholdRange.TriggerParams(lowerThreshold, upperThreshold, settlingTime);
+    }   //createTriggerParams
+
+    /**
+     * This method returns the created intake.
+     *
+     * @return created intake.
      */
     public TrcRollerIntake getIntake()
     {
@@ -164,7 +250,7 @@ public class Intake extends TrcSubsystem<Intake.Action>
     @Override
     public void resetState()
     {
-        // Intake does not support resetState.
+        // The intake has nothing to retract.
     }   //resetState
 
     /**
@@ -176,13 +262,14 @@ public class Intake extends TrcSubsystem<Intake.Action>
     @Override
     public void subsystemControl(boolean altFunc, double... inputs)
     {
+        // The intake has no analog control.
     }   //subsystemControl
 
     /**
      * This method is called to perform the subsystem action.
      *
      * @param action specifies the subsystem action to perform.
-     * @param context specifies the context object for the action.
+     * @param context specifies the context object for the action (ToggleAutoPickup: Boolean, true to use vision).
      */
     @Override
     public void subsystemAction(Action action, Object context)
@@ -190,7 +277,11 @@ public class Intake extends TrcSubsystem<Intake.Action>
         switch (action)
         {
             case ToggleAutoPickup:
-                if (robot.autoPickupTask.isActive())
+                if (robot.autoPickupTask == null)
+                {
+                    intake.tracer.traceWarn(instanceName, "Auto Pickup needs TaskAutoPickup (useAutoPickup).");
+                }
+                else if (robot.autoPickupTask.isActive())
                 {
                     robot.autoPickupTask.cancel();
                     intake.tracer.traceInfo(instanceName, ">>>>> Cancel Auto Pickup.");
@@ -198,16 +289,17 @@ public class Intake extends TrcSubsystem<Intake.Action>
                 else
                 {
                     boolean useVision = context != null && (Boolean) context;
-
-                    robot.autoPickupTask.autoPickup(
-                        instanceName, null, FtcAuto.autoChoices.alliance, useVision);
-                    intake.tracer.traceInfo(
-                        instanceName, ">>>>> Auto Pickup (useVision=" + useVision + ").");
+                    robot.autoPickupTask.autoPickup(instanceName, null, Dashboard.DashboardParams.alliance, useVision);
+                    intake.tracer.traceInfo(instanceName, ">>>>> Auto Pickup (useVision=" + useVision + ").");
                 }
                 break;
 
             case ToggleSensorIntake:
-                if (intake.isAutoActive())
+                if (Params.BACK_SENSOR == IntakeSensor.None)
+                {
+                    intake.tracer.traceWarn(instanceName, "Sensor Intake needs the exit (back) sensor.");
+                }
+                else if (intake.isAutoActive())
                 {
                     intake.cancel();
                     intake.tracer.traceInfo(instanceName, ">>>>> Cancel Sensor Intake.");
@@ -238,14 +330,14 @@ public class Intake extends TrcSubsystem<Intake.Action>
     }   //subsystemAction
 
     /**
-     * This method is called to perform the subsystem tune action.
+     * This method is called to move the tune item. The intake has no tune items.
      *
-     * @param action specifies the subsystem tune action to perform.
-     * @param tuneSubsystemName specifies the subsystem object to tune.
+     * @param action specifies the tune action to perform.
+     * @param tuneItemName specifies the name of the tune item.
      */
-    public void tuneSubsystem(TuneAction action, String tuneSubsystemName)
+    @Override
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        // Intake subsystem doesn't need tuning.
     }   //tuneSubsystem
 
     /**
@@ -258,7 +350,24 @@ public class Intake extends TrcSubsystem<Intake.Action>
     }   //publishToDashboard
 
     /**
-     * This method update the dashboard with the subsystem status.
+     * This method appends the intake state to its data log entries. The current costs a hardware read (not in the
+     * bulk cache), so it is logged only on the slow loop.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        powerEntry.append(intake.getPower());
+        hasObjectEntry.append(intake.hasObject());
+        if (slowLoop)
+        {
+            currentEntry.append(intake.getCurrent());
+        }
+    }   //updateDataLog
+
+    /**
+     * This method update the dashboard with the subsystem status, from the data log entries (updateDataLog).
      *
      * @param lineNum specifies the starting line number to print the subsystem status.
      * @param slowLoop specifies true if this is a slow loop, false otherwise.
@@ -271,7 +380,7 @@ public class Intake extends TrcSubsystem<Intake.Action>
         {
             dashboard.displayPrintf(
                 lineNum++, "%s: power=%.3f, current=%.3f, hasObject=%s, sensorState=%s/%s, autoActive=%s",
-                SUBSYSTEM_NAME, intake.getPower(), intake.getCurrent(), intake.hasObject(),
+                SUBSYSTEM_NAME, powerEntry.getLastValue(), currentEntry.getLastValue(), hasObjectEntry.getLastValue(),
                 intake.getFrontSensorState(), intake.getBackSensorState(), intake.isAutoActive());
         }
 
@@ -279,27 +388,24 @@ public class Intake extends TrcSubsystem<Intake.Action>
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard. The intake has no
+     * tune items.
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        // Intake subsystem doesn't need tuning.
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item. The intake has no tune items.
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard(String subsystemName)
+    public void updateParamsFromDashboard(String tuneItemName)
     {
-        // Intake subsystem doesn't need tuning.
     }   //updateParamsFromDashboard
 
 }   //class Intake

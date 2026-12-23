@@ -24,6 +24,7 @@ package teamcode.subsystems;
 
 import ftclib.driverio.FtcDashboard;
 import ftclib.subsystem.FtcDifferentialServoWrist;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
 import trclib.subsystem.TrcDifferentialServoWrist;
 import trclib.subsystem.TrcSubsystem;
@@ -35,10 +36,19 @@ import trclib.subsystem.TrcSubsystem;
  * this, the tilt and rotation of the wrist will limit each other's range of motion. For example, if the wrist is
  * tilted to one extreme end, the wrist cannot rotate. If the wrist is in the middle tilt position, it will have
  * maximum rotation range and vice versa.
+ * <p>
+ * Tuning is physical: the wrist must be assembled with both servos at their mid point while it is at mid tilt and mid
+ * rotation. The tune item TUNE_ASSEMBLY_NAME (FtcTest Tune Subsystem) helps: Start button moves both servos to their
+ * mid point (the middle of LOGICAL_MIN_POS to LOGICAL_MAX_POS) and holds them there, Back button stops it. With the
+ * servos held, disassemble the wrist, set it at mid tilt and mid rotation, and reassemble it. TILT_POS_OFFSET and
+ * ROTATE_POS_OFFSET then give the tilt and rotate angles at that position (e.g. -20 if mid tilt is 20 degrees below
+ * the tilt zero), and correct a small error left after assembly.
+ * </p>
  */
 public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
 {
     public static final String SUBSYSTEM_NAME = "DiffyServoWrist";
+    public static final String TUNE_ASSEMBLY_NAME = SUBSYSTEM_NAME + ".assembly";
     private static final boolean NEED_ZERO_CAL = false;
 
     public static class Params
@@ -60,6 +70,11 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
         public static final double TILT_MAX_POS                 = 90.0;
         public static final double ROTATE_MIN_POS               = -90.0;
         public static final double ROTATE_MAX_POS               = 90.0;
+        // Position at init, and for turtle mode (resetState).
+        public static final double INIT_TILT_POS                = 90.0;
+        public static final double INIT_ROTATE_POS              = 0.0;
+        public static final double TURTLE_TILT_POS              = -90.0;
+        public static final double TURTLE_ROTATE_POS            = 0.0;
 
         public static final double POS_PRESET_TOLERANCE         = 1.0;
         public static final double[] tiltPosPresets             = {-110.0, -90.0, -45.0, 0.0, 45.0, 90.0, 110.0};
@@ -78,6 +93,15 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
     public final TrcDifferentialServoWrist wrist;
     private double prevTiltPower = 0.0;
     private double prevRotatePower = 0.0;
+    // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
+    // The positions are the last commanded ones.
+    private final TrcDataLog.DoubleEntry tiltPowerEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/tiltPower", null);
+    private final TrcDataLog.DoubleEntry tiltPosEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/tiltPos", "deg");
+    private final TrcDataLog.DoubleEntry rotatePowerEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/rotatePower", null);
+    private final TrcDataLog.DoubleEntry rotatePosEntry =
+        new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/rotatePos", "deg");
 
     /**
      * Constructor: Creates an instance of the object.
@@ -97,7 +121,7 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
             .setPosPresets(Params.POS_PRESET_TOLERANCE, Params.tiltPosPresets, Params.rotatePosPresets);
 
         wrist = new FtcDifferentialServoWrist(SUBSYSTEM_NAME, wristParams).getWrist();
-        wrist.setPosition(90.0, 0.0);
+        wrist.setPosition(Params.INIT_TILT_POS, Params.INIT_ROTATE_POS);
     }   //DiffyServoWrist
 
     /**
@@ -276,7 +300,7 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
     @Override
     public void resetState()
     {
-        setPosition(-90.0, 0.0);
+        setPosition(Params.TURTLE_TILT_POS, Params.TURTLE_ROTATE_POS);
     }   //resetState
 
     /**
@@ -331,15 +355,30 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
     }   //subsystemAction
 
     /**
-     * This method is called to perform the subsystem tune action.
+     * This method is called to move the tune item: for the assembly item, GoToTarget moves both servos to their
+     * mid-point and holds them there, Stop stops the wrist.
      *
-     * @param action specifies the subsystem tune action to perform.
-     * @param tuneSubsystemName specifies the subsystem object to tune.
+     * @param action specifies the tune action to perform.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void tuneSubsystem(TuneAction action, String tuneSubsystemName)
+    public void tuneSubsystem(TuneAction action, String tuneItemName)
     {
-        // DiffyWirst doesn't support tuning.
+        if (tuneItemName.equalsIgnoreCase(TUNE_ASSEMBLY_NAME))
+        {
+            if (action == TuneAction.GoToTarget)
+            {
+                // Each servo's position is its offset from its mid-point, and tilt/rotate are the servo positions'
+                // average/half difference plus the offsets: at tilt = TILT_POS_OFFSET and rotate = ROTATE_POS_OFFSET
+                // both servos are at their mid-point.
+                wrist.setPosition(Params.TILT_POS_OFFSET, Params.ROTATE_POS_OFFSET);
+            }
+            else if (action == TuneAction.Stop)
+            {
+                wrist.cancel();
+            }
+            wrist.tracer.traceInfo(instanceName, "Tune %s: action=%s", tuneItemName, action);
+        }
     }   //tuneSubsystem
 
     /**
@@ -352,7 +391,21 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
     }   //publishToDashboard
 
     /**
-     * This method update the dashboard with the subsystem status.
+     * This method appends the wrist state to its data log entries.
+     *
+     * @param slowLoop specifies true if this is a slow loop, false otherwise.
+     */
+    @Override
+    public void updateDataLog(boolean slowLoop)
+    {
+        tiltPowerEntry.append(wrist.getTiltPower());
+        tiltPosEntry.append(wrist.getTiltPosition());
+        rotatePowerEntry.append(wrist.getRotatePower());
+        rotatePosEntry.append(wrist.getRotatePosition());
+    }   //updateDataLog
+
+    /**
+     * This method update the dashboard with the subsystem status, from the data log entries (updateDataLog).
      *
      * @param lineNum specifies the starting line number to print the subsystem status.
      * @param slowLoop specifies true if this is a slow loop, false otherwise.
@@ -364,36 +417,33 @@ public class DiffyServoWrist extends TrcSubsystem<DiffyServoWrist.Action>
         if (slowLoop)
         {
             dashboard.displayPrintf(
-                lineNum++, "%s: tilt(pwr/pos)=%.1f/%.1f,rotate(pwr/pos)=%.1f/%.1f",
-                SUBSYSTEM_NAME, wrist.getTiltPower(), wrist.getTiltPosition(), wrist.getRotatePower(),
-                wrist.getRotatePosition());
+                lineNum++, "%s: tilt(pwr/pos)=%.1f/%.1f, rotate(pwr/pos)=%.1f/%.1f",
+                SUBSYSTEM_NAME, tiltPowerEntry.getLastValue(), tiltPosEntry.getLastValue(),
+                rotatePowerEntry.getLastValue(), rotatePosEntry.getLastValue());
         }
 
         return lineNum;
     }   //updateStatus
 
     /**
-     * This method is called to update subsystem parameter to the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to copy the current tune parameters of the tune item to the Dashboard. The assembly item
+     * has none.
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsToDashboard(String subsystemName)
+    public void updateParamsToDashboard(String tuneItemName)
     {
-        // DiffyWirst doesn't support tuning.
     }   //updateParamsToDashboard
 
     /**
-     * This method is called to update subsystem parameters from the Dashboard. This can be used for tuning subsystem
-     * parameters using Dashboard.
+     * This method is called to apply the Dashboard tune parameters to the tune item. The assembly item has none.
      *
-     * @param subsystemName specifies the name of the subsystem to be updated.
+     * @param tuneItemName specifies the name of the tune item.
      */
     @Override
-    public void updateParamsFromDashboard(String subsystemName)
+    public void updateParamsFromDashboard(String tuneItemName)
     {
-        // DiffyWirst doesn't support tuning.
     }   //updateParamsFromDashboard
 
 }   //class DiffyServoWrist
