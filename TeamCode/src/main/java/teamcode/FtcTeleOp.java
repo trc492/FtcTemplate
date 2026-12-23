@@ -29,6 +29,7 @@ import ftclib.robotcore.FtcOpMode;
 import teamcode.indicators.LEDIndicator;
 import teamcode.indicators.RumbleIndicator;
 import teamcode.subsystems.CrServoArm;
+import teamcode.subsystems.DiffyMotorWrist;
 import teamcode.subsystems.DiffyServoWrist;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Elevator;
@@ -252,9 +253,14 @@ public class FtcTeleOp extends FtcOpMode
                         robot.shooterSubsystem.subsystemControl(
                             driverAltFunc, driverGamepad.getLeftStickY(true), driverGamepad.getRightStickX(true));
                     }
-                    else if (robot.diffyWrist != null)
+                    else if (robot.diffyServoWrist != null)
                     {
-                        robot.diffyWrist.subsystemControl(
+                        robot.diffyServoWrist.subsystemControl(
+                            driverAltFunc, driverGamepad.getLeftStickX(true), driverGamepad.getLeftStickY(true));
+                    }
+                    else if (robot.diffyMotorWrist != null)
+                    {
+                        robot.diffyMotorWrist.subsystemControl(
                             driverAltFunc, driverGamepad.getLeftStickX(true), driverGamepad.getLeftStickY(true));
                     }
                     else if (robot.servoWristSubsystem != null)
@@ -457,11 +463,18 @@ public class FtcTeleOp extends FtcOpMode
                         robot.turretSubsystem.subsystemAction(Turret.Action.PresetPosUp, null);
                     }
                 }
-                else if (robot.diffyWrist != null)
+                else if (robot.diffyServoWrist != null)
                 {
                     if (pressed)
                     {
-                        robot.diffyWrist.subsystemAction(DiffyServoWrist.Action.TiltPresetPosUp, null);
+                        robot.diffyServoWrist.subsystemAction(DiffyServoWrist.Action.TiltPresetPosUp, null);
+                    }
+                }
+                else if (robot.diffyMotorWrist != null)
+                {
+                    if (pressed)
+                    {
+                        robot.diffyMotorWrist.subsystemAction(DiffyMotorWrist.Action.TiltPresetPosUp, null);
                     }
                 }
                 else if (robot.servoWristSubsystem != null)
@@ -539,11 +552,18 @@ public class FtcTeleOp extends FtcOpMode
                         robot.turretSubsystem.subsystemAction(Turret.Action.PresetPosDown, null);
                     }
                 }
-                else if (robot.diffyWrist != null)
+                else if (robot.diffyServoWrist != null)
                 {
                     if (pressed)
                     {
-                        robot.diffyWrist.subsystemAction(DiffyServoWrist.Action.TiltPresetPosDown, null);
+                        robot.diffyServoWrist.subsystemAction(DiffyServoWrist.Action.TiltPresetPosDown, null);
+                    }
+                }
+                else if (robot.diffyMotorWrist != null)
+                {
+                    if (pressed)
+                    {
+                        robot.diffyMotorWrist.subsystemAction(DiffyMotorWrist.Action.TiltPresetPosDown, null);
                     }
                 }
                 else if (robot.servoWristSubsystem != null)
@@ -577,11 +597,18 @@ public class FtcTeleOp extends FtcOpMode
                 break;
 
             case DpadLeft:
-                if (robot.diffyWrist != null)
+                if (robot.diffyServoWrist != null)
                 {
                     if (pressed)
                     {
-                        robot.diffyWrist.subsystemAction(DiffyServoWrist.Action.RotatePresetPosDown, null);
+                        robot.diffyServoWrist.subsystemAction(DiffyServoWrist.Action.RotatePresetPosDown, null);
+                    }
+                }
+                else if (robot.diffyMotorWrist != null)
+                {
+                    if (pressed)
+                    {
+                        robot.diffyMotorWrist.subsystemAction(DiffyMotorWrist.Action.RotatePresetPosDown, null);
                     }
                 }
                 else if (robot.shooterSubsystem != null)
@@ -594,11 +621,18 @@ public class FtcTeleOp extends FtcOpMode
                 break;
 
             case DpadRight:
-                if (robot.diffyWrist != null)
+                if (robot.diffyServoWrist != null)
                 {
                     if (pressed)
                     {
-                        robot.diffyWrist.subsystemAction(DiffyServoWrist.Action.RotatePresetPosUp, null);
+                        robot.diffyServoWrist.subsystemAction(DiffyServoWrist.Action.RotatePresetPosUp, null);
+                    }
+                }
+                else if (robot.diffyMotorWrist != null)
+                {
+                    if (pressed)
+                    {
+                        robot.diffyMotorWrist.subsystemAction(DiffyMotorWrist.Action.RotatePresetPosUp, null);
                     }
                 }
                 else if (robot.shooterSubsystem != null)

@@ -28,6 +28,7 @@ import ftclib.motor.FtcMotorActuator.MotorType;
 import teamcode.Dashboard;
 import teamcode.RobotParams;
 import trclib.command.CmdMechanismCharacterization;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.controller.TrcPidController;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDataLog;
@@ -129,6 +130,17 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
             .setFFCoefficients(0.0, 0.0, 0.0)
             .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
 
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (in/s), acceleration and deceleration (in/s^2), in the positive direction, then in the negative one (NEG_).
+        // Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 20.0;
+        public static final double PROFILE_MAX_ACCEL            = 40.0;
+        public static final double PROFILE_MAX_DECEL            = 40.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 20.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 40.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 40.0;
+
         public static final double POWER_LIMIT                  = 1.0;
         // Gravity compensation: GRAVITY_KG holds the telescope vertical; at another elbow angle it is
         // GRAVITY_KG*sin(elbow angle above horizontal). Same units as the feedforward: volts with voltage gain
@@ -205,6 +217,17 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
             .setPidCoefficients(0.018, 0.0, 0.001, 0.0, 0.0)
             .setFFCoefficients(0.0, 0.0, 0.0)
             .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
+
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (deg/s), acceleration and deceleration (deg/s^2), in the positive direction, then in the negative one (NEG_).
+        // Down (negative) can be faster: gravity helps. Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 60.0;
+        public static final double PROFILE_MAX_ACCEL            = 120.0;
+        public static final double PROFILE_MAX_DECEL            = 120.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 90.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 120.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 180.0;
 
         public static final double POWER_LIMIT                  = 0.25;
         // Gravity compensation: kG holds the arm horizontal; at another angle it is kG*cos(angle - HORIZONTAL_POS).
@@ -322,6 +345,16 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
 
         TrcMotor motor = new FtcMotorActuator(motorParams).getMotor();
         motor.setPositionPidParameters(TelescopeParams.posPidParams, null);
+        if (TelescopeParams.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    TelescopeParams.PROFILE_MAX_VEL, TelescopeParams.PROFILE_MAX_ACCEL,
+                    TelescopeParams.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        TelescopeParams.PROFILE_NEG_MAX_VEL, TelescopeParams.PROFILE_NEG_MAX_ACCEL,
+                        TelescopeParams.PROFILE_NEG_MAX_DECEL));
+        }
         motor.setPositionPidPowerComp(this::getTelescopeGravityComp);
         if (!TelescopeParams.HAS_LOWER_LIMIT_SWITCH)
         {
@@ -386,6 +419,15 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
 
         TrcMotor motor = new FtcMotorActuator(motorParams).getMotor();
         motor.setPositionPidParameters(ElbowParams.posPidParams, null);
+        if (ElbowParams.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    ElbowParams.PROFILE_MAX_VEL, ElbowParams.PROFILE_MAX_ACCEL, ElbowParams.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        ElbowParams.PROFILE_NEG_MAX_VEL, ElbowParams.PROFILE_NEG_MAX_ACCEL,
+                        ElbowParams.PROFILE_NEG_MAX_DECEL));
+        }
         motor.setPositionPidPowerComp(this::getElbowGravityComp);
         if (!ElbowParams.HAS_LOWER_LIMIT_SWITCH && !ElbowParams.HAS_ABSOLUTE_ENCODER)
         {
@@ -874,6 +916,13 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
         {
             TuneHelper.setDashboardParams(
                 TelescopeParams.posPidParams, TelescopeParams.GRAVITY_KG, TelescopeParams.MIN_POS);
+            if (TelescopeParams.USE_MOTION_PROFILE)
+            {
+                TuneHelper.setDashboardProfile(
+                    TelescopeParams.PROFILE_MAX_VEL, TelescopeParams.PROFILE_MAX_ACCEL,
+                    TelescopeParams.PROFILE_MAX_DECEL, TelescopeParams.PROFILE_NEG_MAX_VEL,
+                    TelescopeParams.PROFILE_NEG_MAX_ACCEL, TelescopeParams.PROFILE_NEG_MAX_DECEL);
+            }
             TuneHelper.startGraph(TelescopeParams.MIN_POS);
         }
         else if (elbow != null && tuneItemName.equalsIgnoreCase(ElbowParams.MOTOR_NAME))
@@ -883,6 +932,13 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
                 isTelescopeRetracted() == Boolean.FALSE?
                     ElbowParams.GRAVITY_KG_EXTENDED: ElbowParams.GRAVITY_KG_RETRACTED,
                 ElbowParams.MIN_POS);
+            if (ElbowParams.USE_MOTION_PROFILE)
+            {
+                TuneHelper.setDashboardProfile(
+                    ElbowParams.PROFILE_MAX_VEL, ElbowParams.PROFILE_MAX_ACCEL, ElbowParams.PROFILE_MAX_DECEL,
+                    ElbowParams.PROFILE_NEG_MAX_VEL, ElbowParams.PROFILE_NEG_MAX_ACCEL,
+                    ElbowParams.PROFILE_NEG_MAX_DECEL);
+            }
             TuneHelper.startGraph(ElbowParams.MIN_POS);
         }
     }   //updateParamsToDashboard
@@ -902,6 +958,7 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
         if (tuneItemName.equalsIgnoreCase(TelescopeParams.MOTOR_NAME))
         {
             telescope.setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(telescope);
             tuneTelescopeKg = Dashboard.TuneSubsystem.gravityPower;
             telescope.tracer.traceInfo(
                 instanceName, "Tune %s: pidParams=%s, gravityKg=%.3f", tuneItemName, pidParams, tuneTelescopeKg);
@@ -911,6 +968,7 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
             Boolean retracted = isTelescopeRetracted();
 
             elbow.setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(elbow);
             if (retracted == null)
             {
                 elbow.tracer.traceWarn(

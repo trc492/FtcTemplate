@@ -28,6 +28,7 @@ import ftclib.motor.FtcMotorActuator.MotorType;
 import ftclib.sensor.FtcAnalogEncoder;
 import teamcode.Dashboard;
 import trclib.command.CmdMechanismCharacterization;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcEvent;
@@ -151,6 +152,17 @@ public class Turret extends TrcSubsystem<Turret.Action>
             .setFFCoefficients(0.0, 0.0, 0.0)
             .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
 
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (deg/s), acceleration and deceleration (deg/s^2), in the positive direction, then in the negative one (NEG_).
+        // Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 180.0;
+        public static final double PROFILE_MAX_ACCEL            = 360.0;
+        public static final double PROFILE_MAX_DECEL            = 360.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 180.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 360.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 360.0;
+
         public static final double POWER_LIMIT                  = 1.0;
         public static final double ZERO_CAL_POWER               = -0.3;
         public static final double ZERO_CAL_TIMEOUT             = 0.0;
@@ -234,6 +246,14 @@ public class Turret extends TrcSubsystem<Turret.Action>
 
         motor = new FtcMotorActuator(motorParams).getMotor();
         motor.setPositionPidParameters(Params.posPidParams, null);
+        if (Params.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL));
+        }
         if (Params.HAS_ABSOLUTE_ENCODER)
         {
             // A fixed unwrap window instead of counting turns: the angle is right from the first reading, and a
@@ -540,6 +560,12 @@ public class Turret extends TrcSubsystem<Turret.Action>
         if (tuneItemName.equalsIgnoreCase(Params.MOTOR_NAME))
         {
             TuneHelper.setDashboardParams(Params.posPidParams, 0.0, Params.FRONT_POS);
+            if (Params.USE_MOTION_PROFILE)
+            {
+                TuneHelper.setDashboardProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL,
+                    Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL);
+            }
             TuneHelper.startGraph(Params.MIN_POS);
         }
     }   //updateParamsToDashboard
@@ -558,6 +584,7 @@ public class Turret extends TrcSubsystem<Turret.Action>
             TrcMotor.PidParams pidParams = TuneHelper.getDashboardPidParams();
 
             motor.setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(motor);
             motor.tracer.traceInfo(instanceName, "Tune %s: pidParams=%s", tuneItemName, pidParams);
         }
     }   //updateParamsFromDashboard

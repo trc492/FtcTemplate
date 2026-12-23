@@ -29,6 +29,7 @@ import teamcode.autotasks.TaskAutoPickup;
 import teamcode.autotasks.TaskAutoShoot;
 import teamcode.indicators.LEDIndicator;
 import teamcode.subsystems.CrServoArm;
+import teamcode.subsystems.DiffyMotorWrist;
 import teamcode.subsystems.DiffyServoWrist;
 import teamcode.subsystems.DriveBase;
 import teamcode.subsystems.Elevator;
@@ -85,7 +86,8 @@ public class Robot extends FtcRobot
     public TrcRollerIntake intake;
     public Shooter shooterSubsystem;
     public TrcShooter shooter;
-    public DiffyServoWrist diffyWrist;
+    public DiffyServoWrist diffyServoWrist;
+    public DiffyMotorWrist diffyMotorWrist;
     public ServoWrist servoWristSubsystem;
     public TrcServo servoWrist;
     public ServoExtender servoExtenderSubsystem;
@@ -182,7 +184,14 @@ public class Robot extends FtcRobot
 
                 if (RobotParams.Preferences.useDiffyWrist)
                 {
-                    diffyWrist = new DiffyServoWrist();
+                    diffyServoWrist = new DiffyServoWrist();
+                }
+
+                if (RobotParams.Preferences.useDiffyMotorWrist)
+                {
+                    // The arm angle above horizontal, for the wrist's tilt gravity compensation (if it rides on it).
+                    diffyMotorWrist = new DiffyMotorWrist(
+                        motorArm != null? () -> motorArm.getPosition() - MotorArm.Params.HORIZONTAL_POS: null);
                 }
 
                 if (RobotParams.Preferences.useServoWrist)
@@ -273,6 +282,11 @@ public class Robot extends FtcRobot
         if (shooterSubsystem != null)
         {
             shooterSubsystem.initAbsoluteEncoders();
+        }
+        // The CR servo motor wrist's absolute encoders track turns: sync them with the wrist in its start pose.
+        if (diffyMotorWrist != null)
+        {
+            diffyMotorWrist.syncPosition();
         }
         // Enable AprilTag vision, which is required by Vision Localization.
         if (vision != null && vision.hasVisionJob(null, Vision.VisionJob.AprilTag))

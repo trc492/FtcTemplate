@@ -27,6 +27,7 @@ import teamcode.Dashboard;
 import trclib.command.CmdMechanismCharacterization;
 import trclib.controller.TrcMotorModel;
 import trclib.controller.TrcPidController;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.subsystem.TrcSubsystem;
@@ -37,6 +38,7 @@ import trclib.subsystem.TrcSubsystem;
  * <ul>
  * <li>setDashboardParams / getDashboardPidParams: copy a motor's PID and feedforward parameters to the Dashboard tune
  *     fields, and build PID parameters from the Dashboard tune fields.</li>
+ * <li>setDashboardProfile / getDashboardProfile / applyDashboardProfile: the same for a motion profile's limits.</li>
  * <li>showTarget / startGraph / updateGraph: the Dashboard target field and the graph of the tune item.</li>
  * <li>CharacterizationItem: a "&lt;subsystem&gt;.Characterize" tune item that runs CmdMechanismCharacterization and
  *     loads the fitted gains into the mechanism's manual tune item.</li>
@@ -53,7 +55,8 @@ public class TuneHelper
 
     /**
      * This method copies a motor's configured PID and feedforward parameters to the Dashboard tune fields, so tuning
-     * starts from them, and sets the Dashboard target.
+     * starts from them, and sets the Dashboard target. It clears the motion profile fields (no profile): an item with
+     * a profile calls setDashboardProfile after it.
      *
      * @param pidParams specifies the configured PID parameters of the tune item.
      * @param gravityPower specifies the configured gravity compensation, 0 if none.
@@ -75,7 +78,78 @@ public class TuneHelper
         Dashboard.TuneSubsystem.useSoftwarePid = pidParams.useSoftwarePid;
         Dashboard.TuneSubsystem.gravityPower = gravityPower;
         Dashboard.TuneSubsystem.target = target;
+        setDashboardProfile(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     }   //setDashboardParams
+
+    /**
+     * This method copies a motion profile's configured limits to the Dashboard tune fields (all 0 for no profile).
+     *
+     * @param maxVel specifies the positive direction maximum velocity.
+     * @param maxAccel specifies the positive direction maximum acceleration.
+     * @param maxDecel specifies the positive direction maximum deceleration.
+     * @param negMaxVel specifies the negative direction maximum velocity.
+     * @param negMaxAccel specifies the negative direction maximum acceleration.
+     * @param negMaxDecel specifies the negative direction maximum deceleration.
+     */
+    public static void setDashboardProfile(
+        double maxVel, double maxAccel, double maxDecel, double negMaxVel, double negMaxAccel, double negMaxDecel)
+    {
+        Dashboard.TuneSubsystem.profileMaxVel = maxVel;
+        Dashboard.TuneSubsystem.profileMaxAccel = maxAccel;
+        Dashboard.TuneSubsystem.profileMaxDecel = maxDecel;
+        Dashboard.TuneSubsystem.profileNegMaxVel = negMaxVel;
+        Dashboard.TuneSubsystem.profileNegMaxAccel = negMaxAccel;
+        Dashboard.TuneSubsystem.profileNegMaxDecel = negMaxDecel;
+    }   //setDashboardProfile
+
+    /**
+     * This method builds a motion profile from the Dashboard tune fields.
+     *
+     * @return motion profile, null if profileMaxVel is 0 (no profile) or a limit is not greater than 0.
+     */
+    public static TrcTrapezoidProfile getDashboardProfile()
+    {
+        TrcTrapezoidProfile profile = null;
+
+        if (Dashboard.TuneSubsystem.profileMaxVel > 0.0)
+        {
+            try
+            {
+                profile = new TrcTrapezoidProfile(
+                    Dashboard.TuneSubsystem.profileMaxVel, Dashboard.TuneSubsystem.profileMaxAccel,
+                    Dashboard.TuneSubsystem.profileMaxDecel)
+                    .setNegativeDirectionLimits(
+                        Dashboard.TuneSubsystem.profileNegMaxVel, Dashboard.TuneSubsystem.profileNegMaxAccel,
+                        Dashboard.TuneSubsystem.profileNegMaxDecel);
+            }
+            catch (IllegalArgumentException e)
+            {
+                new TrcDbgTrace().traceWarn("TuneHelper", "Dashboard motion profile ignored: " + e.getMessage());
+            }
+        }
+
+        return profile;
+    }   //getDashboardProfile
+
+    /**
+     * This method applies the Dashboard motion profile to a motor: the profile from getDashboardProfile, or none
+     * (plain PID) if the Dashboard has none.
+     *
+     * @param motor specifies the motor.
+     */
+    public static void applyDashboardProfile(TrcMotor motor)
+    {
+        TrcTrapezoidProfile profile = getDashboardProfile();
+
+        if (profile != null)
+        {
+            motor.enableMotionProfile(profile);
+        }
+        else
+        {
+            motor.disableMotionProfile();
+        }
+    }   //applyDashboardProfile
 
     /**
      * This method builds PID parameters from the Dashboard tune fields (PID and feedforward coefficients, voltage
@@ -294,8 +368,8 @@ public class TuneHelper
 
         /**
          * This method loads the manual tune item (its configured parameters go to the Dashboard), then replaces its
-         * gains with the fitted ones: kS, kV, kA, kG for an elevator or arm, and the feedback gains (velocity kP, or
-         * position kP and kD).
+         * gains with the fitted ones: kS, kV, kA, kG for an elevator or arm, the feedback gains (velocity kP, or
+         * position kP and kD), and for a position mechanism the motion profile limits.
          */
         private void loadResult()
         {
@@ -322,13 +396,21 @@ public class TuneHelper
                 // Elevator or arm: kG (same units as kS/kV/kA), applied by the subsystem as kG*g.
                 Dashboard.TuneSubsystem.gravityPower = fit.kG;
             }
+            TrcMotorModel.ProfileLimits profileLimits = charCmd.getProfileLimits();
+            if (profileLimits != null)
+            {
+                // Position mechanism: limits the mechanism can follow (with headroom left for the feedback).
+                setDashboardProfile(
+                    profileLimits.maxVelocity, profileLimits.maxAcceleration, profileLimits.maxDeceleration,
+                    profileLimits.negMaxVelocity, profileLimits.negMaxAcceleration, profileLimits.negMaxDeceleration);
+            }
             // The gains are in volts unless the fit used power (e.g. a CR servo).
             Dashboard.TuneSubsystem.voltageGain = !charParams.powerModel;
             FtcDashboard.getInstance().updateFtcDashboardConfig();
             tracer.traceInfo(
-                tuneItemName, "Loaded into %s: pidCoeffs=%s, ffCoeffs=%s, voltageGain=%s.",
+                tuneItemName, "Loaded into %s: pidCoeffs=%s, ffCoeffs=%s, voltageGain=%s, profile=%s.",
                 manualItemName, Dashboard.TuneSubsystem.pidCoeffs, Dashboard.TuneSubsystem.ffCoeffs,
-                Dashboard.TuneSubsystem.voltageGain);
+                Dashboard.TuneSubsystem.voltageGain, profileLimits);
         }   //loadResult
 
     }   //class CharacterizationItem

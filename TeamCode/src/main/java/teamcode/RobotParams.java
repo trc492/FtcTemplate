@@ -103,6 +103,7 @@ public class RobotParams
         public static boolean useIntake                         = false;
         public static boolean useShooter                        = false;
         public static boolean useDiffyWrist                     = false;
+        public static boolean useDiffyMotorWrist                = false;
         public static boolean useServoWrist                     = false;
         public static boolean useServoExtender                  = false;
         public static boolean useServoClaw                      = false;

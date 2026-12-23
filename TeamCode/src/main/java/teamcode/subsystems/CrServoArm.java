@@ -28,6 +28,7 @@ import ftclib.motor.FtcMotorActuator.MotorType;
 import ftclib.sensor.FtcAnalogEncoder;
 import teamcode.Dashboard;
 import trclib.command.CmdMechanismCharacterization;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.controller.TrcPidController;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDataLog;
@@ -137,6 +138,17 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
             .setFFCoefficients(0.0, 0.0, 0.0)
             .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
 
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (deg/s), acceleration and deceleration (deg/s^2), in the positive direction, then in the negative one (NEG_).
+        // Down (negative) can be faster: gravity helps. Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 60.0;
+        public static final double PROFILE_MAX_ACCEL            = 120.0;
+        public static final double PROFILE_MAX_DECEL            = 120.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 90.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 120.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 180.0;
+
         public static final double POWER_LIMIT                  = 0.25;
         // Gravity compensation: GRAVITY_KG holds the arm horizontal (HORIZONTAL_POS); at another angle it is
         // GRAVITY_KG*cos(angle - HORIZONTAL_POS). Same units as the feedforward (power). Characterization measures
@@ -211,6 +223,14 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
         // glitch (e.g. the Axon losing power for a moment) can't throw it off by a turn.
         ((FtcAnalogEncoder) motor.getEncoder()).setUnwrapWindow(Params.ABS_UNWRAP_MIN);
         motor.setPositionPidParameters(Params.posPidParams, null);
+        if (Params.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL));
+        }
         motor.setPositionPidPowerComp(this::getGravityComp);
         // There is no zero calibration: soft limits protect the arm, with or without limit switches.
         motor.setSoftPositionLimits(Params.MIN_POS, Params.MAX_POS, false);
@@ -516,6 +536,12 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
         if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
         {
             TuneHelper.setDashboardParams(Params.posPidParams, Params.GRAVITY_KG, Params.MIN_POS);
+            if (Params.USE_MOTION_PROFILE)
+            {
+                TuneHelper.setDashboardProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL,
+                    Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL);
+            }
             TuneHelper.startGraph(Params.MIN_POS);
         }
     }   //updateParamsToDashboard
@@ -534,6 +560,7 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
             TrcMotor.PidParams pidParams = TuneHelper.getDashboardPidParams();
 
             motor.setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(motor);
             tuneGravityKg = Dashboard.TuneSubsystem.gravityPower;
             motor.tracer.traceInfo(
                 instanceName, "Tune %s: pidParams=%s, gravityKg=%.3f", tuneItemName, pidParams, tuneGravityKg);

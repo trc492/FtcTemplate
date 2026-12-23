@@ -27,6 +27,7 @@ import ftclib.motor.FtcMotorActuator;
 import ftclib.motor.FtcMotorActuator.MotorType;
 import teamcode.Dashboard;
 import trclib.command.CmdMechanismCharacterization;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.controller.TrcPidController;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDataLog;
@@ -107,6 +108,17 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
             .setFFCoefficients(0.0, 0.0, 0.0)
             .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
 
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (in/s), acceleration and deceleration (in/s^2), in the positive direction, then in the negative one (NEG_).
+        // Down (negative) can be faster: gravity helps. Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 20.0;
+        public static final double PROFILE_MAX_ACCEL            = 40.0;
+        public static final double PROFILE_MAX_DECEL            = 40.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 30.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 40.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 60.0;
+
         public static final double POWER_LIMIT                  = 1.0;
         // Gravity compensation: GRAVITY_KG holds the elevator at any height. Same units as the feedforward: volts
         // with voltage gain enabled in posPidParams, power otherwise. Characterization measures it.
@@ -179,6 +191,14 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
 
         motor = new FtcMotorActuator(motorParams).getMotor();
         motor.setPositionPidParameters(Params.posPidParams, null);
+        if (Params.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL));
+        }
         motor.setPositionPidPowerComp(this::getGravityComp);
 
         if (!Params.HAS_LOWER_LIMIT_SWITCH)
@@ -439,6 +459,12 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
         if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
         {
             TuneHelper.setDashboardParams(Params.posPidParams, Params.GRAVITY_KG, Params.MIN_POS);
+            if (Params.USE_MOTION_PROFILE)
+            {
+                TuneHelper.setDashboardProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL,
+                    Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL);
+            }
             TuneHelper.startGraph(Params.MIN_POS);
         }
     }   //updateParamsToDashboard
@@ -457,6 +483,7 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
             TrcMotor.PidParams pidParams = TuneHelper.getDashboardPidParams();
 
             motor.setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(motor);
             tuneGravityKg = Dashboard.TuneSubsystem.gravityPower;
             motor.tracer.traceInfo(
                 instanceName, "Tune %s: pidParams=%s, gravityKg=%.3f", tuneItemName, pidParams, tuneGravityKg);

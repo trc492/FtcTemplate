@@ -36,6 +36,7 @@ import teamcode.Dashboard;
 import teamcode.Robot;
 import teamcode.vision.Vision;
 import trclib.command.CmdMechanismCharacterization;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.dataprocessor.TrcDiscreteValue;
 import trclib.dataprocessor.TrcLookupTable;
 import trclib.motor.TrcMotor;
@@ -272,6 +273,18 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
         public static final double FRONT_POS                    = 0.0;
         public static final double POS_PRESET_TOLERANCE         = 10.0;
         public static final double[] posPresets                 = {MIN_POS, -90.0, FRONT_POS, 90.0, MAX_POS};
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (deg/s), acceleration and deceleration (deg/s^2), in the positive direction, then in the negative one (NEG_).
+        // Not for PositionServo (the servo runs its own position loop). Suspended while tracking a target (see
+        // TrcShooter.setMotionProfileWhileTracking). Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 180.0;
+        public static final double PROFILE_MAX_ACCEL            = 360.0;
+        public static final double PROFILE_MAX_DECEL            = 360.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 180.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 360.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 360.0;
+
         public static final double POWER_LIMIT                  = 0.5;
 
         // Position PID (DcMotor and CR servo drives): feedforward kS (static friction) in volts with voltage gain
@@ -358,6 +371,17 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
         public static final double MAX_POS                      = 15.0;
         public static final double POS_PRESET_TOLERANCE         = 0.5;
         public static final double[] posPresets                 = {MIN_POS, 7.0, 9.0, 11.0, 13.0, MAX_POS};
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (deg/s), acceleration and deceleration (deg/s^2), in the positive direction, then in the negative one (NEG_).
+        // Suspended while tracking a target. Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 90.0;
+        public static final double PROFILE_MAX_ACCEL            = 180.0;
+        public static final double PROFILE_MAX_DECEL            = 180.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 90.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 180.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 180.0;
+
         public static final double POWER_LIMIT                  = 0.5;
 
         public static final double PID_TOLERANCE                = 0.5;      // in degrees
@@ -772,6 +796,16 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
         else
         {
             motor.setPositionPidParameters(PanMotorParams.motorPidParams, null);
+            if (PanMotorParams.USE_MOTION_PROFILE)
+            {
+                motor.enableMotionProfile(
+                    new TrcTrapezoidProfile(
+                        PanMotorParams.PROFILE_MAX_VEL, PanMotorParams.PROFILE_MAX_ACCEL,
+                        PanMotorParams.PROFILE_MAX_DECEL)
+                        .setNegativeDirectionLimits(
+                            PanMotorParams.PROFILE_NEG_MAX_VEL, PanMotorParams.PROFILE_NEG_MAX_ACCEL,
+                            PanMotorParams.PROFILE_NEG_MAX_DECEL));
+            }
         }
         motor.setSoftPositionLimits(PanMotorParams.MIN_POS, PanMotorParams.MAX_POS, false);
     }   //configPanMotor
@@ -799,6 +833,16 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
             ((FtcAnalogEncoder) motor.getEncoder()).setUnwrapWindow(TiltMotorParams.UNWRAP_MIN_POS);
         }
         motor.setPositionPidParameters(TiltMotorParams.motorPidParams, null);
+        if (TiltMotorParams.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    TiltMotorParams.PROFILE_MAX_VEL, TiltMotorParams.PROFILE_MAX_ACCEL,
+                    TiltMotorParams.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        TiltMotorParams.PROFILE_NEG_MAX_VEL, TiltMotorParams.PROFILE_NEG_MAX_ACCEL,
+                        TiltMotorParams.PROFILE_NEG_MAX_DECEL));
+        }
         motor.setSoftPositionLimits(TiltMotorParams.MIN_POS, TiltMotorParams.MAX_POS, false);
     }   //configTiltMotor
 
@@ -1807,6 +1851,26 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
         if (pidParams != null)
         {
             TuneHelper.setDashboardParams(pidParams, 0.0, target);
+            if (tuneItemName.equalsIgnoreCase(PanMotorParams.MOTOR_NAME) && PAN_DRIVE != PanDrive.PositionServo)
+            {
+                if (PanMotorParams.USE_MOTION_PROFILE)
+                {
+                    TuneHelper.setDashboardProfile(
+                        PanMotorParams.PROFILE_MAX_VEL, PanMotorParams.PROFILE_MAX_ACCEL,
+                        PanMotorParams.PROFILE_MAX_DECEL, PanMotorParams.PROFILE_NEG_MAX_VEL,
+                        PanMotorParams.PROFILE_NEG_MAX_ACCEL, PanMotorParams.PROFILE_NEG_MAX_DECEL);
+                }
+            }
+            else if (tuneItemName.equalsIgnoreCase(TiltMotorParams.MOTOR_NAME))
+            {
+                if (TiltMotorParams.USE_MOTION_PROFILE)
+                {
+                    TuneHelper.setDashboardProfile(
+                        TiltMotorParams.PROFILE_MAX_VEL, TiltMotorParams.PROFILE_MAX_ACCEL,
+                        TiltMotorParams.PROFILE_MAX_DECEL, TiltMotorParams.PROFILE_NEG_MAX_VEL,
+                        TiltMotorParams.PROFILE_NEG_MAX_ACCEL, TiltMotorParams.PROFILE_NEG_MAX_DECEL);
+                }
+            }
             TuneHelper.startGraph(graphLow);
         }
     }   //updateParamsToDashboard
@@ -1840,11 +1904,16 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
                 pidParams = new TrcMotor.PidParams().setPidControlParams(Dashboard.TuneSubsystem.pidTolerance, false);
             }
             shooter.getPanMotor().setPositionPidParameters(pidParams, null);
+            if (PAN_DRIVE != PanDrive.PositionServo)
+            {
+                TuneHelper.applyDashboardProfile(shooter.getPanMotor());
+            }
             motor = shooter.getPanMotor();
         }
         else if (shooter.getTiltMotor() != null && tuneItemName.equalsIgnoreCase(TiltMotorParams.MOTOR_NAME))
         {
             shooter.getTiltMotor().setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(shooter.getTiltMotor());
             motor = shooter.getTiltMotor();
         }
 

@@ -28,6 +28,7 @@ import ftclib.motor.FtcMotorActuator.MotorType;
 import teamcode.Dashboard;
 import teamcode.RobotParams;
 import trclib.command.CmdMechanismCharacterization;
+import trclib.controller.TrcTrapezoidProfile;
 import trclib.controller.TrcPidController;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDataLog;
@@ -122,6 +123,17 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
             .setFFCoefficients(0.0, 0.0, 0.0)
             .setPidControlParams(POS_PID_TOLERANCE, USE_SOFTWARE_PID);
 
+        // Motion profile for position moves (USE_MOTION_PROFILE; off: plain PID with the power limit): maximum velocity
+        // (deg/s), acceleration and deceleration (deg/s^2), in the positive direction, then in the negative one (NEG_).
+        // Down (negative) can be faster: gravity helps. Characterization measures them (with headroom for the PID).
+        private static final boolean USE_MOTION_PROFILE         = false;
+        public static final double PROFILE_MAX_VEL              = 90.0;
+        public static final double PROFILE_MAX_ACCEL            = 180.0;
+        public static final double PROFILE_MAX_DECEL            = 180.0;
+        public static final double PROFILE_NEG_MAX_VEL          = 120.0;
+        public static final double PROFILE_NEG_MAX_ACCEL        = 180.0;
+        public static final double PROFILE_NEG_MAX_DECEL        = 240.0;
+
         public static final double POWER_LIMIT                  = 0.25;
         // Gravity compensation: GRAVITY_KG holds the arm horizontal (HORIZONTAL_POS); at another angle it is
         // GRAVITY_KG*cos(angle - HORIZONTAL_POS). Same units as the feedforward: volts with voltage gain enabled in
@@ -209,6 +221,14 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
 
         motor = new FtcMotorActuator(motorParams).getMotor();
         motor.setPositionPidParameters(Params.posPidParams, null);
+        if (Params.USE_MOTION_PROFILE)
+        {
+            motor.enableMotionProfile(
+                new TrcTrapezoidProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL)
+                    .setNegativeDirectionLimits(
+                        Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL));
+        }
         motor.setPositionPidPowerComp(this::getGravityComp);
 
         if (!Params.HAS_LOWER_LIMIT_SWITCH && !Params.HAS_ABSOLUTE_ENCODER)
@@ -469,6 +489,12 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
         if (tuneItemName.equalsIgnoreCase(Params.PRIMARY_MOTOR_NAME))
         {
             TuneHelper.setDashboardParams(Params.posPidParams, Params.GRAVITY_KG, Params.MIN_POS);
+            if (Params.USE_MOTION_PROFILE)
+            {
+                TuneHelper.setDashboardProfile(
+                    Params.PROFILE_MAX_VEL, Params.PROFILE_MAX_ACCEL, Params.PROFILE_MAX_DECEL,
+                    Params.PROFILE_NEG_MAX_VEL, Params.PROFILE_NEG_MAX_ACCEL, Params.PROFILE_NEG_MAX_DECEL);
+            }
             TuneHelper.startGraph(Params.MIN_POS);
         }
     }   //updateParamsToDashboard
@@ -487,6 +513,7 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
             TrcMotor.PidParams pidParams = TuneHelper.getDashboardPidParams();
 
             motor.setPositionPidParameters(pidParams, null);
+            TuneHelper.applyDashboardProfile(motor);
             tuneGravityKg = Dashboard.TuneSubsystem.gravityPower;
             motor.tracer.traceInfo(
                 instanceName, "Tune %s: pidParams=%s, gravityKg=%.3f", tuneItemName, pidParams, tuneGravityKg);
