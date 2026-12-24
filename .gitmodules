@@ -1,6 +1,6 @@
 [submodule "TeamCode/src/main/java/trclib"]
 	path = TeamCode/src/main/java/trclib
-	url = https://github.com/trc492/trclib
+	url = https://github.com/trc492/trclib_legacy
 [submodule "TeamCode/src/main/java/ftclib"]
 	path = TeamCode/src/main/java/ftclib
-	url = https://github.com/trc492/ftclib
+	url = https://github.com/trc492/ftclib_legacy
