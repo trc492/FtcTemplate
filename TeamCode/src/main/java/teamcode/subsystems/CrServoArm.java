@@ -177,6 +177,7 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
     // Gravity compensation kG from the Dashboard while tuning, null to use the configured one.
     private Double tuneGravityKg = null;
     private double prevArmPower = 0.0;
+    private boolean prevAltFunc = false;
     // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again. A
     // CR servo has no current reading.
     private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
@@ -368,7 +369,8 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
     {
         double power = inputs[0];
 
-        if (power != prevArmPower)
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        if (power != prevArmPower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
@@ -381,8 +383,14 @@ public class CrServoArm extends TrcSubsystem<CrServoArm.Action>
                 // The stick sets the speed, within the position limits and with gravity compensation.
                 motor.setPidPower(power, Params.POWER_LIMIT, Params.MIN_POS, Params.MAX_POS, true);
             }
+            else if (prevAltFunc)
+            {
+                // AltFunc released without a valid position: there are no limits, so stop.
+                motor.setPower(0.0);
+            }
             prevArmPower = power;
         }
+        prevAltFunc = altFunc;
     }   //subsystemControl
 
     /**

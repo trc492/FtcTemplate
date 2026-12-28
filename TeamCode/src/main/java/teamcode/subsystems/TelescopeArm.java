@@ -274,6 +274,7 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
     private Double tuneElbowKgExtended = null;
     private double prevTelescopePower = 0.0;
     private double prevElbowPower = 0.0;
+    private boolean prevAltFunc = false;
     // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
     private final TrcDataLog.DoubleEntry telescopePowerEntry =
         new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/telescope/power", null);
@@ -652,7 +653,8 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
     {
         double power = inputs[0];
 
-        if (power != prevTelescopePower)
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        if (power != prevTelescopePower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
@@ -669,7 +671,7 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
         }
 
         power = inputs[1];
-        if (elbow != null && power != prevElbowPower)
+        if (elbow != null && (power != prevElbowPower || power != 0.0 && altFunc != prevAltFunc))
         {
             if (altFunc)
             {
@@ -683,6 +685,7 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
             }
             prevElbowPower = power;
         }
+        prevAltFunc = altFunc;
     }   //subsystemControl
 
     /**

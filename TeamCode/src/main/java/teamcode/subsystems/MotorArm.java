@@ -167,6 +167,7 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
     // Gravity compensation kG from the Dashboard while tuning, null to use the configured one.
     private Double tuneGravityKg = null;
     private double prevArmPower = 0.0;
+    private boolean prevAltFunc = false;
     // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
     private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
     private final TrcDataLog.DoubleEntry currentEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/current", "A");
@@ -325,7 +326,8 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
     {
         double power = inputs[0];
 
-        if (power != prevArmPower)
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        if (power != prevArmPower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
@@ -339,6 +341,7 @@ public class MotorArm extends TrcSubsystem<MotorArm.Action>
             }
             prevArmPower = power;
         }
+        prevAltFunc = altFunc;
     }   //subsystemControl
 
     /**

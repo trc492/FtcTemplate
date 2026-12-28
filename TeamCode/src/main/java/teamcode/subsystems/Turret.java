@@ -192,6 +192,7 @@ public class Turret extends TrcSubsystem<Turret.Action>
     // Position control is allowed: always without an absolute encoder, after initAbsoluteEncoder succeeds with one.
     private boolean positionValid = !Params.HAS_ABSOLUTE_ENCODER;
     private double prevTurretPower = 0.0;
+    private boolean prevAltFunc = false;
     // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
     private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
     private final TrcDataLog.DoubleEntry currentEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/current", "A");
@@ -387,7 +388,8 @@ public class Turret extends TrcSubsystem<Turret.Action>
     {
         double power = inputs[0];
 
-        if (power != prevTurretPower)
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        if (power != prevTurretPower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
@@ -400,8 +402,14 @@ public class Turret extends TrcSubsystem<Turret.Action>
                 // The stick sets the speed, within the position limits.
                 motor.setPidPower(power, Params.POWER_LIMIT, Params.MIN_POS, Params.MAX_POS, true);
             }
+            else if (prevAltFunc)
+            {
+                // AltFunc released without a valid position: there are no limits, so stop.
+                motor.setPower(0.0);
+            }
             prevTurretPower = power;
         }
+        prevAltFunc = altFunc;
     }   //subsystemControl
 
     /**

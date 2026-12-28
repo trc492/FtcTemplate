@@ -150,6 +150,7 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
     // Gravity compensation kG from the Dashboard while tuning, null to use the configured one.
     private Double tuneGravityKg = null;
     private double prevElevatorPower = 0.0;
+    private boolean prevAltFunc = false;
     // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
     private final TrcDataLog.DoubleEntry powerEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/power", null);
     private final TrcDataLog.DoubleEntry currentEntry = new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/current", "A");
@@ -295,7 +296,8 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
     {
         double power = inputs[0];
 
-        if (power != prevElevatorPower)
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        if (power != prevElevatorPower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
@@ -309,6 +311,7 @@ public class Elevator extends TrcSubsystem<Elevator.Action>
             }
             prevElevatorPower = power;
         }
+        prevAltFunc = altFunc;
     }   //subsystemControl
 
     /**

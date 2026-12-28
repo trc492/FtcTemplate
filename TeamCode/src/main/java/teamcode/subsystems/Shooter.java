@@ -532,6 +532,7 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
     private final TuneHelper.CharacterizationItem tiltCharItem;
     private double prevTiltPower = 0.0;
     private double prevPanPower = 0.0;
+    private boolean prevAltFunc = false;
     // Data log entries (see updateDataLog). updateStatus displays their last values instead of reading them again.
     private final TrcDataLog.DoubleEntry flywheelRpmEntry =
         new TrcDataLog.DoubleEntry(SUBSYSTEM_NAME + "/flywheel/rpm", "rpm");
@@ -1381,7 +1382,8 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
             return;
         }
 
-        if (tiltMotor != null && power != prevTiltPower)
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        if (tiltMotor != null && (power != prevTiltPower || power != 0.0 && altFunc != prevAltFunc))
         {
             if (altFunc)
             {
@@ -1396,7 +1398,7 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
         }
 
         power = inputs[1];
-        if (panMotor != null && power != prevPanPower)
+        if (panMotor != null && (power != prevPanPower || power != 0.0 && altFunc != prevAltFunc))
         {
             if (altFunc)
             {
@@ -1407,8 +1409,14 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
                 panMotor.setPidPower(
                     power, PanMotorParams.POWER_LIMIT, PanMotorParams.MIN_POS, PanMotorParams.MAX_POS, true);
             }
+            else if (prevAltFunc)
+            {
+                // AltFunc released without a valid position: there are no limits, so stop.
+                panMotor.setPower(0.0);
+            }
             prevPanPower = power;
         }
+        prevAltFunc = altFunc;
     }   //subsystemControl
 
     /**
