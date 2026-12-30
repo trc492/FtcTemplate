@@ -39,9 +39,11 @@ public class RumbleIndicator
         new FtcGamepadRumble.RumblePattern("CornerRelocalizeRefusedRumble", 3);
     public static final TrcPriorityIndicator.Pattern[] rumblePatternPriorities =
     {
+        // The ON duration is how long the rumble takes: the pattern then turns itself off, so it can be turned on again
+        // and doesn't block the ones with lower priority.
         // Highest priority.
-        new TrcPriorityIndicator.Pattern(ENDGAME_THRESHOLD, endGameRumble),
-        new TrcPriorityIndicator.Pattern(CORNER_RELOCALIZE_REFUSED, cornerRelocalizeRefusedRumble)
+        new TrcPriorityIndicator.Pattern(ENDGAME_THRESHOLD, endGameRumble, 0.5, 0.0),
+        new TrcPriorityIndicator.Pattern(CORNER_RELOCALIZE_REFUSED, cornerRelocalizeRefusedRumble, 1.05, 0.0)
         // Lowest priority.
     };
 
