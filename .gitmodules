@@ -4,9 +4,9 @@
 [submodule "TeamCode/src/main/java/ftclib"]
 	path = TeamCode/src/main/java/ftclib
 	url = https://github.com/trc492/ftclib_legacy
-[submodule "TeamCode/src/test/java/trclib"]
-	path = TeamCode/src/test/java/trclib
+[submodule "TeamCode/src/test/java/trclibtest"]
+	path = TeamCode/src/test/java/trclibtest
 	url = https://github.com/trc492/trclibtest_legacy
-[submodule "TeamCode/src/test/java/ftclib"]
-	path = TeamCode/src/test/java/ftclib
+[submodule "TeamCode/src/test/java/ftclibtest"]
+	path = TeamCode/src/test/java/ftclibtest
 	url = https://github.com/trc492/ftclibtest_legacy
