@@ -651,15 +651,16 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
     @Override
     public void subsystemControl(boolean altFunc, double... inputs)
     {
-        double power = inputs[0];
+        // The power limit protects the mechanism from a strong motor, with and without PID control.
+        double power = inputs[0]*TelescopeParams.POWER_LIMIT;
 
-        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without PID control.
         if (power != prevTelescopePower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
-                // Manual override: power within the power limit, no position limits or gravity compensation.
-                telescope.setPower(power * TelescopeParams.POWER_LIMIT);
+                // Manual override: no PID control and no gravity compensation.
+                telescope.setPower(power);
             }
             else
             {
@@ -670,13 +671,13 @@ public class TelescopeArm extends TrcSubsystem<TelescopeArm.Action>
             prevTelescopePower = power;
         }
 
-        power = inputs[1];
+        power = inputs[1]*ElbowParams.POWER_LIMIT;
         if (elbow != null && (power != prevElbowPower || power != 0.0 && altFunc != prevAltFunc))
         {
             if (altFunc)
             {
-                // Manual override: power within the power limit, no position limits or gravity compensation.
-                elbow.setPower(power * ElbowParams.POWER_LIMIT);
+                // Manual override: no PID control and no gravity compensation.
+                elbow.setPower(power);
             }
             else
             {

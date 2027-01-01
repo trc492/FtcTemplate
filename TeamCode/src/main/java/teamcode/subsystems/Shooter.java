@@ -1363,8 +1363,8 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
 
     /**
      * This method is called when gamepad analog control is operated on the subsystem: the tilt and the pan, by speed
-     * within their limits (AltFunc: manual override, power within the power limit, no position limits). The pan
-     * refuses position control until its angle is valid.
+     * within their limits (AltFunc: manual override, no PID control). The pan refuses position control until its angle
+     * is valid.
      *
      * @param altFunc specifies true if the gamepad AltFunc button is pressed, false otherwise.
      * @param inputs specifies an array of analog values: the tilt power, then the pan power.
@@ -1374,7 +1374,8 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
     {
         TrcMotor tiltMotor = shooter.getTiltMotor();
         TrcMotor panMotor = shooter.getPanMotor();
-        double power = inputs[0];
+        // The power limit protects the mechanism from a strong motor, with and without PID control.
+        double power = inputs[0]*TiltMotorParams.POWER_LIMIT;
 
         if (isCharacterizationActive())
         {
@@ -1382,12 +1383,12 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
             return;
         }
 
-        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without PID control.
         if (tiltMotor != null && (power != prevTiltPower || power != 0.0 && altFunc != prevAltFunc))
         {
             if (altFunc)
             {
-                tiltMotor.setPower(power*TiltMotorParams.POWER_LIMIT);
+                tiltMotor.setPower(power);
             }
             else
             {
@@ -1397,12 +1398,12 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
             prevTiltPower = power;
         }
 
-        power = inputs[1];
+        power = inputs[1]*PanMotorParams.POWER_LIMIT;
         if (panMotor != null && (power != prevPanPower || power != 0.0 && altFunc != prevAltFunc))
         {
             if (altFunc)
             {
-                panMotor.setPower(power*PanMotorParams.POWER_LIMIT);
+                panMotor.setPower(power);
             }
             else if (isPanAngleValid())
             {
@@ -1411,7 +1412,7 @@ public class Shooter extends TrcSubsystem<Shooter.Action>
             }
             else if (prevAltFunc)
             {
-                // AltFunc released without a valid position: there are no limits, so stop.
+                // AltFunc released without a valid position: PID control is not possible, so stop.
                 panMotor.setPower(0.0);
             }
             prevPanPower = power;

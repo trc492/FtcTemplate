@@ -386,16 +386,16 @@ public class Turret extends TrcSubsystem<Turret.Action>
     @Override
     public void subsystemControl(boolean altFunc, double... inputs)
     {
-        double power = inputs[0];
+        // The power limit protects the mechanism from a strong motor, with and without PID control.
+        double power = inputs[0]*Params.POWER_LIMIT;
 
-        // Also when AltFunc changes while the stick is held, or the motor keeps running without position limits.
+        // Also when AltFunc changes while the stick is held, or the motor keeps running without PID control.
         if (power != prevTurretPower || power != 0.0 && altFunc != prevAltFunc)
         {
             if (altFunc)
             {
-                // Manual override: power within the power limit, no position limits. It works without a valid
-                // turret angle.
-                motor.setPower(power * Params.POWER_LIMIT);
+                // Manual override: no PID control. It works without a valid turret angle.
+                motor.setPower(power);
             }
             else if (checkPositionValid("subsystemControl"))
             {
@@ -404,7 +404,7 @@ public class Turret extends TrcSubsystem<Turret.Action>
             }
             else if (prevAltFunc)
             {
-                // AltFunc released without a valid position: there are no limits, so stop.
+                // AltFunc released without a valid position: PID control is not possible, so stop.
                 motor.setPower(0.0);
             }
             prevTurretPower = power;
